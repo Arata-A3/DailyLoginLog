@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>デイリーログ</title>
+<meta name="description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
+<meta name="theme-color" content="#14161f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:title" content="デイリーログ">
+<meta property="og:description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="css/style.css?v=1.0">
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <h1>デイリーログ</h1>
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="btn-edit" aria-label="一覧を編集" aria-pressed="false"><span data-icon="edit"></span></button>
+      <button type="button" class="icon-btn" id="btn-settings" aria-label="設定"><span data-icon="settings"></span></button>
+    </div>
+  </div>
+  <div class="top-row sub">
+    <span id="now"></span>
+    <div class="seg" role="tablist" aria-label="並べ方">
+      <button type="button" role="tab" id="view-cat" aria-selected="true">区分</button>
+      <button type="button" role="tab" id="view-time" aria-selected="false">締め切り順</button>
+    </div>
+  </div>
+  <div id="summary" class="summary"></div>
+</header>
+
+<main id="list"></main>
+
+<footer class="foot"><span id="version">v1.0</span></footer>
+
+<dialog id="dlg-game" class="dlg">
+  <form method="dialog" id="form-game">
+    <h2 id="game-title">ゲームを追加</h2>
+    <label class="field">名前
+      <input type="text" id="g-name" required maxlength="60" autocomplete="off">
+    </label>
+    <label class="field">区分
+      <select id="g-cat"></select>
+    </label>
+    <div class="field">締め切り
+      <div class="time-row">
+        <input type="number" id="g-hour" min="0" max="47" step="1" required inputmode="numeric"> 時
+        <select id="g-min"><option value="0">00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option></select> 分
+      </div>
+      <p class="hint" id="g-hint"></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn danger" id="g-delete"><span data-icon="trash"></span>削除</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="g-cancel">やめる</button>
+      <button type="submit" class="btn primary" id="g-save">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-settings" class="dlg">
+  <div class="dlg-head">
+    <h2>設定</h2>
+    <button type="button" class="icon-btn" id="s-close" aria-label="閉じる"><span data-icon="close"></span></button>
+  </div>
+  <section class="set-sec">
+    <h3>締め切り前のお知らせ</h3>
+    <label class="check-line"><input type="checkbox" id="s-notify"> お知らせを出す</label>
+    <label class="field inline">締め切りの
+      <select id="s-before">
+        <option value="10">10分</option><option value="15">15分</option><option value="30">30分</option>
+        <option value="60">1時間</option><option value="120">2時間</option>
+      </select> 前
+    </label>
+    <div class="field">お知らせする区分
+      <div id="s-cats" class="cat-checks"></div>
+    </div>
+    <p class="hint">このアプリを開いている間だけお知らせします。</p>
+    <p class="hint warn" id="s-perm"></p>
+    <button type="button" class="btn" id="s-test"><span data-icon="bell"></span>試しに出す</button>
+  </section>
+  <section class="set-sec">
+    <h3>バックアップ</h3>
+    <p class="hint">ゲームの一覧とチェックの記録をファイルに書き出したり、読み込んだりできます。ほかの端末へ移すときにも使えます。</p>
+    <div class="row-btns">
+      <button type="button" class="btn" id="s-export"><span data-icon="download"></span>書き出す</button>
+      <button type="button" class="btn" id="s-import"><span data-icon="upload"></span>読み込む</button>
+      <input type="file" id="s-file" accept="application/json,.json" hidden>
+    </div>
+  </section>
+</dialog>
+
+<div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
+
+<script src="version-history.js?v=1.0"></script>
+<script src="js/app.js?v=1.0"></script>
+</body>
+</html>

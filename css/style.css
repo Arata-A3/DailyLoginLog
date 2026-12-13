@@ -203,3 +203,7 @@ button.row:hover { background: var(--panel2); }
 .sync-ind.busy .ic { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #sy-key-row .field input { font-family: inherit; display: block; width: 100%; margin-top: 4px; padding: 9px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; color: var(--text); font-size: 15px; }
+
+/* QR コード */
+.qr-box { background: #fff; border-radius: 12px; padding: 8px; margin: 12px auto; width: min(70vw, 260px); }
+.qr-box svg { display: block; width: 100%; height: auto; }

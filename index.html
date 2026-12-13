@@ -12,7 +12,7 @@
 <meta property="og:title" content="デイリーログ">
 <meta property="og:description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="css/style.css?v=1.1">
+<link rel="stylesheet" href="css/style.css?v=1.2">
 </head>
 <body>
 <header class="top">
@@ -35,7 +35,7 @@
 
 <main id="list"></main>
 
-<footer class="foot"><span id="version">v1.1</span></footer>
+<footer class="foot"><span id="version">v1.2</span></footer>
 
 <dialog id="dlg-game" class="dlg">
   <form method="dialog" id="form-game">
@@ -95,6 +95,7 @@
     <div id="sy-on" hidden>
       <p class="hint" id="sy-status"></p>
       <div class="row-btns">
+        <button type="button" class="btn" id="sy-qr"><span data-icon="qr"></span>ほかの端末をつなぐ</button>
         <button type="button" class="btn" id="sy-now"><span data-icon="refresh"></span>今すぐそろえる</button>
         <button type="button" class="btn danger" id="sy-off">同期をやめる</button>
       </div>
@@ -111,9 +112,23 @@
   </section>
 </dialog>
 
+<dialog id="dlg-qr" class="dlg">
+  <div class="dlg-head">
+    <h2>ほかの端末をつなぐ</h2>
+    <button type="button" class="icon-btn" id="qr-close" aria-label="閉じる"><span data-icon="close"></span></button>
+  </div>
+  <p class="hint">スマホのカメラでこの QR コードを読み取ると、合言葉を入れずにつながります。</p>
+  <div id="qr-box" class="qr-box"></div>
+  <p class="hint">リンクを自分あてに送って、スマホで開いてもつながります。このリンクを知っている人は記録を書き換えられるので、ほかの人には送らないでください。</p>
+  <div class="row-btns">
+    <button type="button" class="btn" id="qr-copy"><span data-icon="copy"></span>リンクをコピー</button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 
-<script src="version-history.js?v=1.1"></script>
-<script src="js/app.js?v=1.1"></script>
+<script src="version-history.js?v=1.2"></script>
+<script src="js/qrcode.js?v=1.2"></script>
+<script src="js/app.js?v=1.2"></script>
 </body>
 </html>

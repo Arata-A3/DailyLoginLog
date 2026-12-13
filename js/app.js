@@ -42,6 +42,8 @@
     cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
     cloudOff: '<path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3"/><path d="M1 1l22 22"/>',
     refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
   };
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -582,8 +584,13 @@
     $('sy-on').hidden = !state.sync.enabled;
     setSyncStatus(state.sync.enabled ? syncStatus === 'off' ? 'ok' : syncStatus : 'off');
   }
+  // 合言葉の欄には、つなぐためのリンクをそのまま貼ってもよい
+  function extractKey(v) {
+    const m = String(v).match(/#key=([^&\s]+)/);
+    return (m ? decodeURIComponent(m[1]) : String(v)).trim();
+  }
   $('sy-connect').addEventListener('click', async () => {
-    const key = $('sy-key').value.trim();
+    const key = extractKey($('sy-key').value);
     if (!key) { $('sy-key').focus(); return; }
     const btn = $('sy-connect');
     btn.disabled = true;
@@ -597,6 +604,34 @@
     }
   });
   $('sy-now').addEventListener('click', () => pull());
+
+  // ほかの端末をつなぐための QR コードとリンク
+  const connectLink = () => `${location.origin}${location.pathname}#key=${encodeURIComponent(state.sync.key)}`;
+  $('sy-qr').addEventListener('click', () => {
+    const qr = qrcode(0, 'M');
+    qr.addData(connectLink());
+    qr.make();
+    $('qr-box').innerHTML = qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
+    $('dlg-qr').showModal();
+  });
+  $('qr-close').addEventListener('click', () => $('dlg-qr').close());
+  $('dlg-qr').addEventListener('click', (e) => { if (e.target === $('dlg-qr')) $('dlg-qr').close(); });
+  $('qr-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(connectLink()); toast('リンクをコピーしました。'); } catch (_) { toast('コピーできませんでした。'); }
+  });
+
+  // つなぐためのリンクで開いたとき
+  function connectFromLink() {
+    const m = location.hash.match(/key=([^&]+)/);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (state.sync.enabled) { toast('この端末はもう Notion とつながっています。'); return; }
+    fillSettings();
+    fillSync();
+    $('sy-key').value = decodeURIComponent(m[1]);
+    dlgSet.showModal();
+    $('sy-connect').click();
+  }
   $('sy-off').addEventListener('click', () => {
     if (state.sync.queue.length && !confirm('まだ Notion に送っていない操作があります。同期をやめると送られません。やめますか？')) return;
     state.sync = defaultSync();
@@ -685,6 +720,8 @@
   fillSync();
   tick();
   pull();
+  connectFromLink();
+  window.addEventListener('hashchange', connectFromLink);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then((reg) => { swReg = reg; }).catch(() => { /* 使えない */ });

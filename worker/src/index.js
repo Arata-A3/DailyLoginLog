@@ -8,6 +8,8 @@ const CAT_IDS = Object.fromEntries(Object.entries(CATS).map(([k, v]) => [v, k]))
 const ORIGINS = ['https://arata-a3.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765'];
 
 let cache = null; // { games: dataSourceId, log: dataSourceId }
+// あとから足した列（まとめの親子）
+const EXTRA_GAME_PROPS = { 親: { rich_text: {} }, まとめ: { checkbox: {} } };
 
 class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
@@ -54,6 +56,7 @@ async function findSources(env, create) {
       区分: { select: { options: Object.values(CATS).map((name) => ({ name })) } },
       締め切り: { number: { format: 'number' } },
       順番: { number: { format: 'number' } },
+      ...EXTRA_GAME_PROPS,
     })).id;
     if (!found[LOG_DB]) found[LOG_DB] = (await createDb(env, LOG_DB, {
       ゲーム: { title: {} },
@@ -66,7 +69,13 @@ async function findSources(env, create) {
   if (!found[GAMES_DB] || !found[LOG_DB]) throw new HttpError(409, 'not set up');
 
   const ds = async (dbId) => (await notion(env, 'GET', `/databases/${dbId}`)).data_sources[0].id;
-  cache = { games: await ds(found[GAMES_DB]), log: await ds(found[LOG_DB]) };
+  const games = await ds(found[GAMES_DB]);
+  const log = await ds(found[LOG_DB]);
+  // 前に作ったゲーム一覧に足りない列があれば足す
+  const have = (await notion(env, 'GET', `/data_sources/${games}`)).properties || {};
+  const missing = Object.fromEntries(Object.entries(EXTRA_GAME_PROPS).filter(([k]) => !have[k]));
+  if (Object.keys(missing).length) await notion(env, 'PATCH', `/data_sources/${games}`, { properties: missing });
+  cache = { games, log };
   return cache;
 }
 
@@ -100,6 +109,8 @@ function toGame(page) {
     cat: CAT_IDS[p['区分'] && p['区分'].select && p['区分'].select.name] || 'opt',
     deadline: Math.round((Number.isFinite(hours) ? hours : 24) * 60),
     order: (p['順番'] && p['順番'].number) ?? 0,
+    parent: text(p['親']) || null,
+    group: !!(p['まとめ'] && p['まとめ'].checkbox),
   };
 }
 
@@ -109,6 +120,8 @@ function gameProps(g) {
   if (g.cat !== undefined) props['区分'] = { select: { name: CATS[g.cat] || CATS.opt } };
   if (g.deadline !== undefined) props['締め切り'] = { number: Math.round(g.deadline) / 60 };
   if (g.order !== undefined) props['順番'] = { number: g.order };
+  if (g.parent !== undefined) props['親'] = { rich_text: g.parent ? [{ type: 'text', text: { content: String(g.parent) } }] : [] };
+  if (g.group !== undefined) props['まとめ'] = { checkbox: !!g.group };
   return props;
 }
 

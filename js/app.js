@@ -52,6 +52,7 @@
     up: '<path d="M6 15l6-6 6 6"/>',
     down: '<path d="M6 9l6 6 6-6"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
+    layers: '<path d="M12 2l10 5-10 5L2 7z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
     cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
     cloudOff: '<path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3"/><path d="M1 1l22 22"/>',
@@ -150,10 +151,20 @@
     return m ? `あと${h}時間${m}分` : `あと${h}時間`;
   }
 
+  // ---- まとめ（階層） ----
+  // まとめは g.group が true の行。中のゲームは g.parent にまとめの id を持ち、区分はまとめに従う。
+  const byId = (id) => state.games.find((g) => g.id === id);
+  const groupOf = (g) => { const p = g.parent && byId(g.parent); return p && p.group ? p : null; };
+  const effCat = (g) => { const p = groupOf(g); return p ? p.cat : g.cat; };
+  const kidsOf = (gid) => state.games.filter((g) => g.parent === gid && !g.group);
+  const topsOf = (cat) => state.games.filter((g) => g.cat === cat && !groupOf(g));
+  const fullName = (g) => { const p = groupOf(g); return p ? `${p.name} ${g.name}` : g.name; };
+  const nextOrder = () => Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
+
   // ---- チェック ----
   function toggle(id) {
-    const game = state.games.find((g) => g.id === id);
-    if (!game) return;
+    const game = byId(id);
+    if (!game || game.group) return;
     const now = Date.now();
     const p = periodOf(game, now);
     if (isChecked(game, now)) {
@@ -162,7 +173,7 @@
       syncUncheck(id);
     } else {
       state.checks[id] = now;
-      state.log.push({ date: ymd(p.day), gameId: id, name: game.name, cat: catOf(game.cat).label, time: new Date(now).toISOString() });
+      state.log.push({ date: ymd(p.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(now).toISOString() });
       const limit = now - LOG_KEEP_DAYS * DAY_MIN * 60000;
       state.log = state.log.filter((e) => Date.parse(e.time) >= limit);
       syncCheck(game, ymd(p.day), now);
@@ -175,28 +186,86 @@
   let editing = false;
   let lastMinute = -1;
 
+  function editBtns(game, opts, extra) {
+    return `<div class="edit-btns">
+          ${extra || ''}
+          <button type="button" class="icon-btn" data-act="up" aria-label="上へ"${opts.first ? ' disabled' : ''}>${icon('up')}</button>
+          <button type="button" class="icon-btn" data-act="down" aria-label="下へ"${opts.last ? ' disabled' : ''}>${icon('down')}</button>
+          <button type="button" class="icon-btn" data-act="edit" aria-label="${esc(game.name)}を編集">${icon('edit')}</button>
+        </div>`;
+  }
+
   function rowHtml(game, now, opts) {
-    const cat = catOf(game.cat);
+    const cat = catOf(effCat(game));
     const p = periodOf(game, now);
     const checked = isChecked(game, now);
     const soon = p.end - now <= SOON_MIN * 60000;
     const tag = opts.showTag ? `<span class="tag">${esc(cat.label)}</span>` : '';
+    const name = opts.full ? fullName(game) : game.name;
+    const child = opts.child ? ' child' : '';
     if (editing) {
-      return `<div class="row editing ${cat.cls}" data-id="${esc(game.id)}">
-        <div class="main"><span class="name">${esc(game.name)}</span><span class="meta"><button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(game.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button><span>${deadlineLabel(game.deadline)}まで</span></span></div>
-        <div class="edit-btns">
-          <button type="button" class="icon-btn" data-act="up" aria-label="上へ"${opts.first ? ' disabled' : ''}>${icon('up')}</button>
-          <button type="button" class="icon-btn" data-act="down" aria-label="下へ"${opts.last ? ' disabled' : ''}>${icon('down')}</button>
-          <button type="button" class="icon-btn" data-act="edit" aria-label="${esc(game.name)}を編集">${icon('edit')}</button>
-        </div></div>`;
+      const catBtn = opts.child ? '' : `<button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(game.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button>`;
+      return `<div class="row editing ${cat.cls}${child}" data-id="${esc(game.id)}">
+        <div class="main"><span class="name">${esc(name)}</span><span class="meta">${catBtn}<span>${deadlineLabel(game.deadline)}まで</span></span></div>
+        ${editBtns(game, opts)}</div>`;
     }
     const left = checked
       ? `<span class="left"><b>済み</b> ${hm(state.checks[game.id])}</span>`
       : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${deadlineLabel(game.deadline)}まで</span>`;
-    return `<button type="button" class="row ${cat.cls}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}">
+    return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}">
       <span class="box">${icon('check')}</span>
-      <span class="main"><span class="name">${esc(game.name)}</span>${tag}</span>
+      <span class="main"><span class="name">${esc(name)}</span>${tag}</span>
       ${left}</button>`;
+  }
+
+  // まとめの行と、その下の中のゲーム
+  function groupHtml(group, now, opts) {
+    const cat = catOf(group.cat);
+    const kids = kidsOf(group.id);
+    const n = kids.filter((g) => isChecked(g, now)).length;
+    let head;
+    if (editing) {
+      const catBtn = `<button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(group.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button>`;
+      const addKid = `<button type="button" class="icon-btn" data-add-kid="${esc(group.id)}" aria-label="${esc(group.name)}の中に追加">${icon('plus')}</button>`;
+      head = `<div class="row editing group-row ${cat.cls}" data-id="${esc(group.id)}">
+        <div class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="meta">${catBtn}<span>${kids.length}個</span></span></div>
+        ${editBtns(group, opts, addKid)}</div>`;
+    } else {
+      const todo = kids.filter((g) => !isChecked(g, now));
+      const end = todo.length ? Math.min(...todo.map((g) => periodOf(g, now).end)) : 0;
+      const soon = end && end - now <= SOON_MIN * 60000;
+      const left = end ? `<span class="left"><b>${leftLabel(end - now)}</b></span>` : '<span class="left"><b>済み</b></span>';
+      const tag = opts.showTag ? `<span class="tag">${esc(cat.label)}</span>` : '';
+      head = `<div class="row group-row ${cat.cls}${soon ? ' soon' : ''}${end ? '' : ' checked'}" data-id="${esc(group.id)}">
+        <span class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="count">${n}/${kids.length}</span>${tag}</span>${left}</div>`;
+    }
+    const sorted = editing ? kids : kids.slice().sort((a, b) => periodOf(a, now).end - periodOf(b, now).end);
+    const rows = sorted.length
+      ? sorted.map((g, i) => rowHtml(g, now, { child: true, first: i === 0, last: i === sorted.length - 1 })).join('')
+      : `<p class="empty">${editing ? '中のゲームがありません。＋から足せます' : '中のゲームがありません'}</p>`;
+    return `<div class="tree ${cat.cls}">${head}<div class="kids">${rows}</div></div>`;
+  }
+
+  // 区分のまだのもの（1 つのゲームか、まだのゲームが残っているまとめ）を締め切り順に
+  function todoHtml(cat, now, opts) {
+    const items = [];
+    topsOf(cat).forEach((g, i) => {
+      if (g.group) {
+        const todo = kidsOf(g.id).filter((k) => !isChecked(k, now));
+        if (todo.length) items.push({ g, i, end: Math.min(...todo.map((k) => periodOf(k, now).end)) });
+      } else if (!isChecked(g, now)) items.push({ g, i, end: periodOf(g, now).end });
+    });
+    items.sort((x, y) => (x.end - y.end) || (x.i - y.i));
+    return { count: items.length, html: items.map((it) => (it.g.group ? groupHtml(it.g, now, opts) : rowHtml(it.g, now, opts))).join('') };
+  }
+
+  // 区分の中を全部（編集のとき・クリア済み）
+  function allHtml(cat, now) {
+    const tops = topsOf(cat);
+    return tops.map((g, i) => {
+      const opts = { first: i === 0, last: i === tops.length - 1 };
+      return g.group ? groupHtml(g, now, opts) : rowHtml(g, now, opts);
+    }).join('');
   }
 
   function render() {
@@ -205,23 +274,19 @@
     const d = new Date(now);
     const wd = '日月火水木金土'[d.getDay()];
     $('now').textContent = `${d.getMonth() + 1}月${d.getDate()}日 ${wd}曜 ${hm(now)}`;
-
     $('btn-edit').setAttribute('aria-pressed', editing);
-    const byEnd = (list) => list
-      .map((g, i) => ({ g, i, end: periodOf(g, now).end }))
-      .sort((x, y) => (x.end - y.end) || (x.i - y.i))
-      .map((x) => x.g);
 
     // タブ: 区分ごとのまだのもの と、今日済みのもの
     const tab = state.settings.tab;
-    const daily = state.games.filter((g) => g.cat !== 'done');
+    const daily = state.games.filter((g) => !g.group && effCat(g) !== 'done');
     const doneToday = daily.filter((g) => isChecked(g, now));
+    const left = (cat) => daily.filter((g) => effCat(g) === cat && !isChecked(g, now)).length;
     $('tabs').hidden = editing;
     $('tabs').innerHTML = TABS.map((t) => {
       let count;
       if (t.id === 'today') count = `${doneToday.length}`;
       else {
-        const gs = daily.filter((g) => g.cat === t.id);
+        const gs = daily.filter((g) => effCat(g) === t.id);
         const n = gs.filter((g) => isChecked(g, now)).length;
         count = gs.length && n === gs.length ? '完了' : `${n}/${gs.length}`;
       }
@@ -232,27 +297,31 @@
     let html = '';
     if (editing) {
       html = CATS.map((c) => {
-        const gs = state.games.filter((g) => g.cat === c.id);
-        const add = `<button type="button" class="btn small add" data-add="${c.id}">${icon('plus')}追加</button>`;
-        const rows = gs.length
-          ? gs.map((g, i) => rowHtml(g, now, { first: i === 0, last: i === gs.length - 1 })).join('')
-          : '<p class="empty">ありません</p>';
-        return `<section class="group ${c.cls}"><div class="group-head"><span class="bar"></span>${esc(c.label)}<span class="count">${gs.length}</span>${add}</div><div class="rows">${rows}</div></section>`;
+        const n = topsOf(c.id).length;
+        const add = `<span class="adds"><button type="button" class="btn small" data-add="${c.id}">${icon('plus')}ゲーム</button><button type="button" class="btn small" data-add-group="${c.id}">${icon('layers')}まとめ</button></span>`;
+        return `<section class="group ${c.cls}"><div class="group-head"><span class="bar"></span>${esc(c.label)}${add}</div><div class="rows">${n ? allHtml(c.id, now) : '<p class="empty">ありません</p>'}</div></section>`;
       }).join('');
     } else if (tab === 'today') {
       const list = doneToday.slice().sort((x, y) => state.checks[y.id] - state.checks[x.id]);
-      html = `<div class="rows">${list.length ? list.map((g) => rowHtml(g, now, { showTag: true })).join('') : '<p class="empty">まだありません</p>'}</div>`;
-      const cleared = state.games.filter((g) => g.cat === 'done');
+      html = `<div class="rows">${list.length ? list.map((g) => rowHtml(g, now, { showTag: true, full: true })).join('') : '<p class="empty">まだありません</p>'}</div>`;
+      const cleared = topsOf('done');
       if (cleared.length) {
         const open = !state.settings.closed.includes('done');
-        html += `<details class="group cat-done" id="grp-done"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>クリア済みのゲーム<span class="count">${cleared.length}</span></summary><div class="rows">${cleared.map((g) => rowHtml(g, now, {})).join('')}</div></details>`;
+        html += `<details class="group cat-done" id="grp-done"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>クリア済みのゲーム<span class="count">${cleared.length}</span></summary><div class="rows">${allHtml('done', now)}</div></details>`;
       }
     } else {
-      const gs = daily.filter((g) => g.cat === tab);
-      const todo = byEnd(gs.filter((g) => !isChecked(g, now)));
-      html = `<div class="rows">${todo.map((g) => rowHtml(g, now, {})).join('')}</div>`;
-      if (!gs.length) html = '<p class="empty">ありません。長押しや右上の編集から、ほかの区分のゲームを移せます。</p>';
-      else if (!todo.length) html = `<p class="all-clear">${icon('check')}${esc(catOf(tab).label)}は全部済みました</p>`;
+      const total = daily.filter((g) => effCat(g) === tab).length;
+      const todo = todoHtml(tab, now, {});
+      html = `<div class="rows">${todo.html}</div>`;
+      if (!total && !topsOf(tab).length) html = '<p class="empty">ありません。長押しや右上の編集から、ほかの区分のゲームを移せます。</p>';
+      else if (!todo.count) {
+        html = `<p class="all-clear">${icon('check')}${esc(catOf(tab).label)}は全部済みました</p>`;
+        // 全部済んでも、ほかの区分のまだのものを見落とさないように続けて出す
+        const next = CATS.slice(CATS.findIndex((c) => c.id === tab) + 1).find((c) => c.id !== 'done' && left(c.id));
+        if (next) {
+          html += `<div class="next-head ${next.cls}"><span class="bar"></span>${esc(next.label)}がまだ ${left(next.id)}件</div><div class="rows">${todoHtml(next.id, now, {}).html}</div>`;
+        }
+      }
     }
     $('list').innerHTML = html;
     const det = $('grp-done');
@@ -274,7 +343,11 @@
   $('list').addEventListener('click', (e) => {
     if (Date.now() - longAt < 800) { longAt = 0; return; } // 長押しのあとに来るクリック
     const add = e.target.closest('[data-add]');
-    if (add) { openGame(null, add.dataset.add); return; }
+    if (add) { openGame(null, { cat: add.dataset.add }); return; }
+    const addGroup = e.target.closest('[data-add-group]');
+    if (addGroup) { openGame(null, { cat: addGroup.dataset.addGroup, group: true }); return; }
+    const addKid = e.target.closest('[data-add-kid]');
+    if (addKid) { openGame(null, { parent: addKid.dataset.addKid }); return; }
     const row = e.target.closest('.row');
     if (!row) return;
     const id = row.dataset.id;
@@ -319,27 +392,38 @@
   let catId = null;
   let catOpenedAt = 0;
   function openCat(id) {
-    const g = state.games.find((x) => x.id === id);
+    const g = byId(id);
     if (!g) return;
     catId = id;
     catOpenedAt = Date.now();
-    $('cat-title').textContent = g.name;
-    $('cat-list').innerHTML = CATS.map((c) => `<button type="button" class="cat-choice ${c.cls}" data-cat="${c.id}" aria-current="${c.id === g.cat}"><span class="bar"></span>${esc(c.label)}${c.id === g.cat ? icon('check') : ''}</button>`).join('');
+    const cur = effCat(g);
+    $('cat-title').textContent = fullName(g);
+    $('cat-note').textContent = groupOf(g) ? `ほかの区分にすると「${groupOf(g).name}」のまとめから出ます。` : g.group ? '中のゲームもいっしょに移ります。' : '';
+    $('cat-list').innerHTML = CATS.map((c) => `<button type="button" class="cat-choice ${c.cls}" data-cat="${c.id}" aria-current="${c.id === cur}"><span class="bar"></span>${esc(c.label)}${c.id === cur ? icon('check') : ''}</button>`).join('');
     dlgCat.showModal();
   }
-  function setCat(id, cat) {
-    const g = state.games.find((x) => x.id === id);
-    if (!g || g.cat === cat) return;
-    // 新しい区分の最後に移す
+  // 区分の最後に移す。まとめの中のゲームはまとめから出す。
+  function placeLast(g, cat) {
     state.games = state.games.filter((x) => x !== g);
-    const idx = state.games.map((x) => x.cat).lastIndexOf(cat);
+    const idx = state.games.map((x) => (groupOf(x) ? null : x.cat)).lastIndexOf(cat);
     g.cat = cat;
-    g.order = Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
+    g.order = nextOrder();
     if (idx < 0) state.games.push(g); else state.games.splice(idx + 1, 0, g);
-    syncGameUpdate(g, { cat, order: g.order });
+  }
+  function setCat(id, cat) {
+    const g = byId(id);
+    if (!g || effCat(g) === cat) return;
+    const wasIn = groupOf(g);
+    placeLast(g, cat);
+    if (wasIn) {
+      g.name = `${wasIn.name} ${g.name}`;
+      g.parent = null;
+      syncGameUpdate(g, { name: g.name, cat, order: g.order, parent: null });
+    } else syncGameUpdate(g, { cat, order: g.order });
+    if (g.group) kidsOf(g.id).forEach((k) => { k.cat = cat; syncGameUpdate(k, { cat }); });
     save();
     render();
-    toast(`「${g.name}」を${catOf(cat).label}にしました。`);
+    toast(`「${fullName(g)}」を${catOf(cat).label}にしました。`);
   }
   $('cat-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cat]');
@@ -351,10 +435,11 @@
   $('cat-edit').addEventListener('click', () => { dlgCat.close(); openGame(catId); });
   dlgCat.addEventListener('click', (e) => { if (e.target === dlgCat && Date.now() - catOpenedAt > 400) dlgCat.close(); });
 
-  // 同じ区分の中で 1 つ上・下と入れ替える
+  // 同じ並び（区分の中、またはまとめの中）で 1 つ上・下と入れ替える
   function move(id, dir) {
-    const g = state.games.find((x) => x.id === id);
-    const same = state.games.filter((x) => x.cat === g.cat);
+    const g = byId(id);
+    const p = groupOf(g);
+    const same = p ? kidsOf(p.id) : topsOf(g.cat);
     const i = same.indexOf(g), j = i + dir;
     if (j < 0 || j >= same.length) return;
     const a = state.games.indexOf(same[i]), b = state.games.indexOf(same[j]);
@@ -369,9 +454,10 @@
 
   $('btn-edit').addEventListener('click', () => { editing = !editing; render(); });
 
-  // ---- ゲームの追加・編集 ----
+  // ---- ゲーム・まとめの追加と編集 ----
   const dlgGame = $('dlg-game');
   let editingId = null;
+  let editingGroup = false;
   $('g-cat').innerHTML = CATS.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('');
 
   function updateHint() {
@@ -385,16 +471,37 @@
   }
   $('g-hour').addEventListener('input', updateHint);
   $('g-min').addEventListener('change', updateHint);
+  // まとめに入れると、区分はまとめに合わせる
+  function syncParentField() {
+    const p = byId($('g-parent').value);
+    $('g-cat').disabled = !!p;
+    if (p) $('g-cat').value = p.cat;
+  }
+  $('g-parent').addEventListener('change', syncParentField);
 
-  function openGame(id, cat) {
+  function openGame(id, opt) {
+    opt = opt || {};
     editingId = id;
-    const g = id ? state.games.find((x) => x.id === id) : null;
-    $('game-title').textContent = g ? 'ゲームを編集' : 'ゲームを追加';
+    const g = id ? byId(id) : null;
+    editingGroup = g ? !!g.group : !!opt.group;
+    const what = editingGroup ? 'まとめ' : 'ゲーム';
+    $('game-title').textContent = `${what}を${g ? '編集' : '追加'}`;
     $('g-name').value = g ? g.name : '';
-    $('g-cat').value = g ? g.cat : (cat || 'opt');
-    $('g-hour').value = g ? Math.floor(g.deadline / 60) : 24;
-    $('g-min').value = g ? String(g.deadline % 60 - (g.deadline % 15)) : '0';
+    const parentId = g ? (groupOf(g) ? g.parent : '') : (opt.parent || '');
+    $('g-cat').value = g ? effCat(g) : (opt.cat || (byId(parentId) || {}).cat || 'opt');
+    $('g-parent').innerHTML = '<option value="">入れない</option>' + CATS.map((c) => {
+      const gs = state.games.filter((x) => x.group && x.cat === c.id);
+      return gs.length ? `<optgroup label="${esc(c.label)}">${gs.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    $('g-parent').value = parentId;
+    $('g-parent-row').hidden = editingGroup;
+    $('g-time-field').hidden = editingGroup;
+    const dl = g ? g.deadline : (byId(parentId) && kidsOf(parentId)[0] ? kidsOf(parentId)[0].deadline : 24 * 60);
+    $('g-hour').value = Math.floor(dl / 60);
+    $('g-min').value = String(dl % 60 - (dl % 15));
+    $('g-hour').required = !editingGroup;
     $('g-delete').hidden = !g;
+    syncParentField();
     updateHint();
     dlgGame.showModal();
     if (!g) $('g-name').focus();
@@ -402,29 +509,53 @@
   $('g-cancel').addEventListener('click', () => dlgGame.close());
   $('form-game').addEventListener('submit', (e) => {
     const name = $('g-name').value.trim();
-    const h = parseInt($('g-hour').value, 10);
+    const h = editingGroup ? 24 : parseInt($('g-hour').value, 10);
     if (!name || !Number.isFinite(h) || h < 0 || h > 47) { e.preventDefault(); updateHint(); return; }
-    const deadline = h * 60 + (parseInt($('g-min').value, 10) || 0);
-    const cat = $('g-cat').value;
-    const g = editingId && state.games.find((x) => x.id === editingId);
-    if (g) {
+    const deadline = h * 60 + (editingGroup ? 0 : parseInt($('g-min').value, 10) || 0);
+    const parent = editingGroup ? null : ($('g-parent').value || null);
+    const cat = parent ? byId(parent).cat : $('g-cat').value;
+    const g = editingId && byId(editingId);
+    if (g && g.group) {
+      const catChanged = g.cat !== cat;
+      if (catChanged) placeLast(g, cat);
+      g.name = name;
+      syncGameUpdate(g, catChanged ? { name, cat, order: g.order } : { name });
+      if (catChanged) kidsOf(g.id).forEach((k) => { k.cat = cat; syncGameUpdate(k, { cat }); });
+    } else if (g) {
+      const fields = { name, cat, deadline };
       if (g.deadline !== deadline) delete state.checks[g.id];
+      const oldParent = groupOf(g) ? g.parent : null;
+      if (parent !== oldParent || (!parent && g.cat !== cat)) {
+        // まとめや区分が変わったら、新しい並びの最後に入れる
+        g.parent = parent;
+        if (parent) { g.cat = cat; g.order = nextOrder(); } else placeLast(g, cat);
+        Object.assign(fields, { parent, order: g.order });
+      }
       Object.assign(g, { name, cat, deadline });
-      syncGameUpdate(g, { name, cat, deadline });
+      syncGameUpdate(g, fields);
     } else {
-      // 同じ区分の最後に足す
-      const idx = state.games.map((x) => x.cat).lastIndexOf(cat);
-      const order = Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
-      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order };
-      if (idx < 0) state.games.push(ng); else state.games.splice(idx + 1, 0, ng);
+      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order: nextOrder(), parent };
+      if (editingGroup) Object.assign(ng, { group: true, parent: null });
+      if (parent) state.games.push(ng);
+      else {
+        const idx = state.games.map((x) => (groupOf(x) ? null : x.cat)).lastIndexOf(cat);
+        if (idx < 0) state.games.push(ng); else state.games.splice(idx + 1, 0, ng);
+      }
       if (state.sync.enabled) enqueue({ t: 'addGame', localId: ng.id });
     }
     save();
     render();
   });
   $('g-delete').addEventListener('click', () => {
-    const g = state.games.find((x) => x.id === editingId);
-    if (!g || !confirm(`「${g.name}」を一覧から消しますか？`)) return;
+    const g = byId(editingId);
+    if (!g) return;
+    const kids = g.group ? kidsOf(g.id) : [];
+    const msg = kids.length
+      ? `まとめ「${g.name}」を消しますか？中の ${kids.length} 個のゲームは消さずに、まとめの外に出します。`
+      : `「${g.name}」を一覧から消しますか？`;
+    if (!confirm(msg)) return;
+    // 中のゲームは、まとめの名前を付けて外に出す
+    kids.forEach((k) => { k.name = `${g.name} ${k.name}`; k.parent = null; syncGameUpdate(k, { name: k.name, parent: null }); });
     state.games = state.games.filter((x) => x.id !== g.id);
     delete state.checks[g.id];
     syncGameDelete(g.id);
@@ -545,7 +676,7 @@
 
   function syncCheck(game, date, now) {
     if (!state.sync.enabled) return;
-    enqueue({ t: 'check', ref: newId(), gameId: game.id, name: game.name, cat: game.cat, date, time: new Date(now).toISOString() });
+    enqueue({ t: 'check', ref: newId(), gameId: game.id, name: fullName(game), cat: effCat(game), date, time: new Date(now).toISOString() });
   }
   function syncUncheck(gameId) {
     if (!state.sync.enabled) return;
@@ -580,7 +711,11 @@
       if (oldId in m) { m[newIdv] = m[oldId]; delete m[oldId]; }
     }
     state.log.forEach((e) => { if (e.gameId === oldId) e.gameId = newIdv; });
-    state.sync.queue.forEach((op) => { if (op.gameId === oldId) op.gameId = newIdv; });
+    state.games.forEach((x) => { if (x.parent === oldId) x.parent = newIdv; });
+    state.sync.queue.forEach((op) => {
+      if (op.gameId === oldId) op.gameId = newIdv;
+      if (op.fields && op.fields.parent === oldId) op.fields.parent = newIdv;
+    });
   }
 
   async function runOp(op) {
@@ -595,7 +730,8 @@
     } else if (op.t === 'addGame') {
       const g = state.games.find((x) => x.id === op.localId);
       if (!g) return;
-      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order });
+      if (g.parent && g.parent.startsWith('tmp-')) throw Object.assign(new Error('parent not sent'), { status: 503 });
+      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group });
       remapGame(op.localId, r.id);
     } else if (op.t === 'updGame') {
       await api('PATCH', `/api/games/${op.id}`, op.fields);
@@ -631,7 +767,7 @@
   // Notion の内容でゲームの一覧とチェックを置き換える
   function applyServer(data) {
     const now = Date.now();
-    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order }));
+    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group }));
     const checks = {};
     const pages = {};
     state.games.forEach((g) => {
@@ -672,7 +808,8 @@
       applyServer(data);
       return true;
     }
-    const games = state.games.map((g, i) => ({ ...g, order: i, localId: g.id }));
+    // まとめの親子は、全部送って本当の ID がそろってから付け直す
+    const games = state.games.map((g, i) => ({ ...g, order: i, localId: g.id, parent: null }));
     for (let i = 0; i < games.length; i += 15) {
       toast(`Notion にゲームを送っています ${Math.min(i + 15, games.length)}/${games.length}`);
       const r = await api('POST', '/api/games/batch', { games: games.slice(i, i + 15) }, key);
@@ -680,6 +817,7 @@
       save();
     }
     Object.assign(state.sync, { enabled: true, key, queue: [], checkPages: {} });
+    state.games.forEach((g) => { if (g.parent) syncGameUpdate(g, { parent: g.parent }); });
     const now = Date.now();
     state.games.forEach((g) => { if (isChecked(g, now)) syncCheck(g, ymd(periodOf(g, now).day), state.checks[g.id]); });
     save();
@@ -784,7 +922,7 @@
     if (!s.notify) return;
     const hits = [];
     state.games.forEach((g) => {
-      if (!s.notifyCats.includes(g.cat) || isChecked(g, now)) return;
+      if (g.group || !s.notifyCats.includes(effCat(g)) || isChecked(g, now)) return;
       const p = periodOf(g, now);
       if (p.end - now <= s.before * 60000 && state.notified[g.id] !== p.end) {
         state.notified[g.id] = p.end;
@@ -794,7 +932,7 @@
     if (!hits.length) return;
     save();
     const first = Math.min(...hits.map((g) => periodOf(g, now).end));
-    notify(`${leftLabel(first - now)}で締め切り`, hits.map((g) => g.name).join('、'));
+    notify(`${leftLabel(first - now)}で締め切り`, hits.map(fullName).join('、'));
   }
 
   function tick() {

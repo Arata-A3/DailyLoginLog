@@ -245,11 +245,16 @@ main > .rows { margin-top: 10px; }
 
 /* まとめ（階層） */
 .tree { display: flex; flex-direction: column; gap: 4px; }
-.row.group-row { background: var(--panel2); cursor: default; }
+.row.group-row { cursor: default; }
+.row.group-row:not([style*="--gc"]) { background: var(--panel2); }
 .row.group-row .name { display: inline-flex; align-items: center; gap: 6px; }
 .row.group-row .name .ic { color: var(--c); width: 16px; height: 16px; }
 .row.group-row .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .row.group-row.checked .name { text-decoration: none; }
+button.row.group-row { cursor: pointer; }
+.row.group-row .fold { display: inline-flex; color: var(--muted); margin-left: -4px; }
+.row.group-row .fold .ic { width: 18px; height: 18px; transition: transform .15s; }
+.row.group-row[aria-expanded="true"] .fold .ic { transform: rotate(90deg); }
 .kids { display: flex; flex-direction: column; gap: 4px; margin-left: 14px; padding-left: 8px; border-left: 2px solid var(--line); }
 .kids .empty { padding: 4px; }
 .row.child { min-height: 40px; }

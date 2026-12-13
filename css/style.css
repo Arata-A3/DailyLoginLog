@@ -98,7 +98,7 @@ main { padding: 8px 12px 24px; }
 .group-head .bar, .group > summary .bar { width: 4px; height: 16px; border-radius: 2px; }
 .group .count { font-weight: 500; font-variant-numeric: tabular-nums; }
 .group .count.all-done { color: var(--ok); font-weight: 600; }
-.group .add { margin-left: auto; }
+.group .adds { margin-left: auto; display: flex; gap: 6px; }
 
 .cat-must { --c: var(--c-must); }
 .cat-semi { --c: var(--c-semi); }
@@ -227,3 +227,17 @@ main > .rows { margin-top: 10px; }
 /* QR コード */
 .qr-box { background: #fff; border-radius: 12px; padding: 8px; margin: 12px auto; width: min(70vw, 260px); }
 .qr-box svg { display: block; width: 100%; height: auto; }
+
+/* まとめ（階層） */
+.tree { display: flex; flex-direction: column; gap: 4px; }
+.row.group-row { background: var(--panel2); cursor: default; }
+.row.group-row .name { display: inline-flex; align-items: center; gap: 6px; }
+.row.group-row .name .ic { color: var(--c); width: 16px; height: 16px; }
+.row.group-row .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row.group-row.checked .name { text-decoration: none; }
+.kids { display: flex; flex-direction: column; gap: 4px; margin-left: 14px; padding-left: 8px; border-left: 2px solid var(--line); }
+.kids .empty { padding: 4px; }
+.row.child { min-height: 40px; }
+.next-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; padding: 0 4px; font-weight: 700; font-size: 14px; color: var(--muted); }
+.next-head .bar { width: 4px; height: 16px; border-radius: 2px; }
+.field[hidden] { display: none; }

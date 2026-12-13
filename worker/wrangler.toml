@@ -1,0 +1,8 @@
+name = "daily-login-log"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Notion の「デイリーログ」ページの ID（秘密ではない）
+PARENT_PAGE_ID = "435eba8f3b068022b3cffcda282c167a"

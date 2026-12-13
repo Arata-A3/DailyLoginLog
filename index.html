@@ -12,7 +12,7 @@
 <meta property="og:title" content="デイリーログ">
 <meta property="og:description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="css/style.css?v=1.0">
+<link rel="stylesheet" href="css/style.css?v=1.1">
 </head>
 <body>
 <header class="top">
@@ -24,7 +24,7 @@
     </div>
   </div>
   <div class="top-row sub">
-    <span id="now"></span>
+    <span class="now-wrap"><span id="now"></span><button type="button" id="sync" class="sync-ind" hidden></button></span>
     <div class="seg" role="tablist" aria-label="並べ方">
       <button type="button" role="tab" id="view-cat" aria-selected="true">区分</button>
       <button type="button" role="tab" id="view-time" aria-selected="false">締め切り順</button>
@@ -35,7 +35,7 @@
 
 <main id="list"></main>
 
-<footer class="foot"><span id="version">v1.0</span></footer>
+<footer class="foot"><span id="version">v1.1</span></footer>
 
 <dialog id="dlg-game" class="dlg">
   <form method="dialog" id="form-game">
@@ -84,6 +84,23 @@
     <button type="button" class="btn" id="s-test"><span data-icon="bell"></span>試しに出す</button>
   </section>
   <section class="set-sec">
+    <h3>スマホと PC の同期</h3>
+    <p class="hint">チェックとゲームの一覧を Notion に保存して、ほかの端末とそろえます。</p>
+    <div id="sy-key-row">
+      <label class="field">合言葉
+        <input type="password" id="sy-key" autocomplete="off" spellcheck="false">
+      </label>
+      <button type="button" class="btn primary" id="sy-connect"><span data-icon="cloud"></span>つなぐ</button>
+    </div>
+    <div id="sy-on" hidden>
+      <p class="hint" id="sy-status"></p>
+      <div class="row-btns">
+        <button type="button" class="btn" id="sy-now"><span data-icon="refresh"></span>今すぐそろえる</button>
+        <button type="button" class="btn danger" id="sy-off">同期をやめる</button>
+      </div>
+    </div>
+  </section>
+  <section class="set-sec">
     <h3>バックアップ</h3>
     <p class="hint">ゲームの一覧とチェックの記録をファイルに書き出したり、読み込んだりできます。ほかの端末へ移すときにも使えます。</p>
     <div class="row-btns">
@@ -96,7 +113,7 @@
 
 <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 
-<script src="version-history.js?v=1.0"></script>
-<script src="js/app.js?v=1.0"></script>
+<script src="version-history.js?v=1.1"></script>
+<script src="js/app.js?v=1.1"></script>
 </body>
 </html>

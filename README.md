@@ -13,17 +13,38 @@
 
 https://arata-a3.github.io/DailyLoginLog/
 
-## 今の作り（v1.0）
+## 今の作り（v1.1）
 
-- 端末の中（localStorage、キー `dailyloginlog-v1`）だけに保存する。まだ同期はしない。ほかの端末へは設定の「書き出す」「読み込む」で移す。
+- 端末の中（localStorage、キー `dailyloginlog-v1`）に保存する。設定で合言葉を入れて「つなぐ」と、Notion と同期する。
 - 締め切りは「その日の 0 時からの分」で持つ（29 時 = 1740）。毎日その時刻を過ぎると、前のチェックは今の期間に入らなくなり、外れて見える。
-- チェックの記録（`log`）は、のちの Notion 同期に合わせて 1 回 1 件（`date`・`gameId`・`name`・`cat`・`time`）で持つ。`date` はその期間が何日の分か（29 時締め切りなら前の日）。120 日分だけ残す。
 - 通知はアプリを開いている間だけ。締め切りの指定の分前に、チェックしていないゲームをまとめて 1 回知らせる。
 - 一覧は画面右上の編集から追加・編集・並べ替え・削除できる。最初の中身は下の「元にしたもの」。
 
+## 同期のしくみ
+
+アプリ → Cloudflare Worker（`worker/`）→ Notion。Notion の「デイリーログ」ページの下に、Worker が 2 つのデータベースを作る。
+
+| データベース | 列 |
+|---|---|
+| ゲーム一覧 | 名前・区分・締め切り（時。29.5 = 29時30分）・順番 |
+| デイリーの記録 | ゲーム・日付（その期間が何日の分か）・区分・時刻・ゲームID |
+
+- チェック 1 回で記録に 1 行足す。外すとその行をゴミ箱に移す。
+- アプリは操作をためておき（`sync.queue`）、順に Worker へ送る。つながらないときは残しておき、あとで送る。
+- 開いたとき・画面に戻ったとき・2 分ごとに Notion から読み直し、一覧と今の期間のチェックを置き換える。送っていない操作が残っている間は読み直さない。
+- Notion 側でゲーム一覧を直しても、次に読み直したときにアプリに入る。
+
+### Worker の設定
+
+- URL: `https://daily-login-log.daily-login-log-worker.workers.dev`（`js/app.js` の `WORKER_URL`）
+- `worker/wrangler.toml` の `PARENT_PAGE_ID`: Notion の「デイリーログ」ページの ID
+- 秘密の値（Worker の secret）: `NOTION_TOKEN`（Notion の API トークン。有効期限なし）、`APP_KEY`（アプリに入れる合言葉）。手元では `worker/.secrets/` に置いている（git には入れない）。
+- 置き直し: `cd worker && npm install && npx wrangler deploy`。secret の入れ直しは `tr -d '
+ ' < .secrets/notion-token.txt | npx wrangler secret put NOTION_TOKEN`。
+- Notion の API は `2025-09-03` 版（データベースの中の data source に読み書きする形）。
+
 ### これから
 
-- Cloudflare Workers を中継して Notion に保存し、スマホと PC をそろえる。
 - 閉じていても届く通知（Worker の定期実行と Web Push）。
 
 ## ファイル
@@ -36,6 +57,7 @@ https://arata-a3.github.io/DailyLoginLog/
 | `version.json` | バージョンと変更の記録 |
 | `version-history.js` | バージョンを押すと変更の記録を開く部品 |
 | `sw.js` | オフラインで開くための保存と、通知を押したときの動き |
+| `worker/` | Notion との中継（Cloudflare Worker） |
 | `icon.svg` ほか | アイコン。PNG は `icon.svg` をヘッドレス Chrome で書き出したもの |
 
 ## 元にしたもの

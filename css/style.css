@@ -192,3 +192,14 @@ button.row:hover { background: var(--panel2); }
   pointer-events: none; white-space: pre-line;
 }
 .toast:not(:popover-open):not(.show) { display: none; }
+
+/* 同期の印 */
+.now-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.sync-ind { border: none; background: none; padding: 2px; border-radius: 6px; color: var(--muted); display: inline-grid; place-items: center; }
+.sync-ind[hidden] { display: none; }
+.sync-ind .ic { width: 16px; height: 16px; }
+.sync-ind.ok { color: var(--ok); }
+.sync-ind.error, .sync-ind.auth { color: var(--warn); }
+.sync-ind.busy .ic { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#sy-key-row .field input { font-family: inherit; display: block; width: 100%; margin-top: 4px; padding: 9px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; color: var(--text); font-size: 15px; }

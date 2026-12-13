@@ -52,6 +52,9 @@
     down: '<path d="M6 9l6 6 6-6"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+    cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+    cloudOff: '<path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3"/><path d="M1 1l22 22"/>',
+    refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
   };
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -67,6 +70,10 @@
     INITIAL.forEach(([cat, hour, names]) => names.forEach((name) => out.push({ id: newId() + out.length, name, cat, deadline: hour * 60 })));
     return out;
   }
+  // 同期: queue は Notion へまだ送っていない操作、checkPages はゲームごとの今の期間の記録のページ
+  function defaultSync() {
+    return { enabled: false, key: '', queue: [], checkPages: {}, lastPull: 0 };
+  }
   function defaultState() {
     return {
       games: initialGames(),
@@ -74,6 +81,7 @@
       log: [],
       notified: {},
       settings: { view: 'cat', notify: false, before: 30, notifyCats: ['must', 'semi'], doneOpen: false },
+      sync: defaultSync(),
       lastVersion: null,
     };
   }
@@ -90,6 +98,7 @@
           log: Array.isArray(s.log) ? s.log : [],
           notified: s.notified || {},
           settings: Object.assign(d.settings, s.settings || {}),
+          sync: Object.assign(defaultSync(), s.sync || {}),
           lastVersion: s.lastVersion || null,
         },
         fresh: false,
@@ -100,6 +109,7 @@
   }
   const loaded = load();
   const state = loaded.state;
+  state.games.forEach((g, i) => { if (!Number.isFinite(g.order)) g.order = i; });
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) { toast('保存できませんでした。'); }
   }
@@ -140,11 +150,13 @@
     if (isChecked(game, now)) {
       delete state.checks[id];
       state.log = state.log.filter((e) => !(e.gameId === id && e.date === ymd(p.day)));
+      syncUncheck(id);
     } else {
       state.checks[id] = now;
       state.log.push({ date: ymd(p.day), gameId: id, name: game.name, cat: catOf(game.cat).label, time: new Date(now).toISOString() });
       const limit = now - LOG_KEEP_DAYS * DAY_MIN * 60000;
       state.log = state.log.filter((e) => Date.parse(e.time) >= limit);
+      syncCheck(game, ymd(p.day), now);
     }
     save();
     render();
@@ -246,6 +258,10 @@
     if (j < 0 || j >= same.length) return;
     const a = state.games.indexOf(same[i]), b = state.games.indexOf(same[j]);
     [state.games[a], state.games[b]] = [state.games[b], state.games[a]];
+    [same[i].order, same[j].order] = [same[j].order, same[i].order];
+    if (same[i].order === same[j].order) same[j === i + 1 ? i : j].order -= 0.5;
+    syncGameUpdate(same[i], { order: same[i].order });
+    syncGameUpdate(same[j], { order: same[j].order });
     save();
     render();
   }
@@ -295,11 +311,14 @@
     if (g) {
       if (g.deadline !== deadline) delete state.checks[g.id];
       Object.assign(g, { name, cat, deadline });
+      syncGameUpdate(g, { name, cat, deadline });
     } else {
       // 同じ区分の最後に足す
       const idx = state.games.map((x) => x.cat).lastIndexOf(cat);
-      const ng = { id: newId(), name, cat, deadline };
+      const order = Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
+      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order };
       if (idx < 0) state.games.push(ng); else state.games.splice(idx + 1, 0, ng);
+      if (state.sync.enabled) enqueue({ t: 'addGame', localId: ng.id });
     }
     save();
     render();
@@ -309,6 +328,7 @@
     if (!g || !confirm(`「${g.name}」を一覧から消しますか？`)) return;
     state.games = state.games.filter((x) => x.id !== g.id);
     delete state.checks[g.id];
+    syncGameDelete(g.id);
     save();
     dlgGame.close();
     render();
@@ -331,7 +351,7 @@
     $('s-cats').querySelectorAll('input').forEach((el) => { el.checked = s.notifyCats.includes(el.value); });
     $('s-perm').textContent = s.notify ? permText() : '';
   }
-  $('btn-settings').addEventListener('click', () => { fillSettings(); dlgSet.showModal(); });
+  $('btn-settings').addEventListener('click', () => { fillSettings(); fillSync(); dlgSet.showModal(); });
   $('s-close').addEventListener('click', () => dlgSet.close());
   dlgSet.addEventListener('click', (e) => { if (e.target === dlgSet) dlgSet.close(); });
 
@@ -367,6 +387,7 @@
     const f = $('s-file').files[0];
     $('s-file').value = '';
     if (!f) return;
+    if (state.sync.enabled) { toast('同期している間は読み込めません。'); return; }
     try {
       const data = JSON.parse(await f.text());
       const ok = Array.isArray(data.games) && data.games.every((g) => g && typeof g.id === 'string' && typeof g.name === 'string' && CATS.some((c) => c.id === g.cat) && Number.isFinite(g.deadline));
@@ -384,6 +405,219 @@
       toast('このファイルは読み込めませんでした。');
     }
   });
+
+  // ---- 同期（Worker を通して Notion と読み書きする） ----
+  const WORKER_URL = 'https://daily-login-log.daily-login-log-worker.workers.dev';
+  const PULL_EVERY = 2 * 60000;
+  let syncStatus = 'off'; // off / ok / busy / error / auth
+  let flushing = false;
+
+  function setSyncStatus(s) {
+    syncStatus = s;
+    const el = $('sync');
+    el.hidden = !state.sync.enabled;
+    el.className = `sync-ind ${s}`;
+    const label = { ok: 'Notion とそろっています', busy: 'Notion とやりとりしています', error: 'Notion につながりません。あとでもう一度送ります', auth: '合言葉が違います。設定で入れ直してください' }[s] || '';
+    el.title = label;
+    el.setAttribute('aria-label', label);
+    el.innerHTML = icon(s === 'error' || s === 'auth' ? 'cloudOff' : s === 'busy' ? 'refresh' : 'cloud');
+    const st = $('sy-status');
+    if (st) st.textContent = state.sync.enabled ? label : '';
+  }
+
+  async function api(method, path, body, key) {
+    const res = await fetch(WORKER_URL + path, {
+      method,
+      headers: { 'X-App-Key': key || state.sync.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(data.error || res.statusText); e.status = res.status; throw e; }
+    return data;
+  }
+
+  function enqueue(op) {
+    if (!state.sync.enabled) return;
+    state.sync.queue.push(op);
+    save();
+    flush();
+  }
+
+  function syncCheck(game, date, now) {
+    if (!state.sync.enabled) return;
+    enqueue({ t: 'check', ref: newId(), gameId: game.id, name: game.name, cat: game.cat, date, time: new Date(now).toISOString() });
+  }
+  function syncUncheck(gameId) {
+    if (!state.sync.enabled) return;
+    const q = state.sync.queue;
+    const pending = q.filter((op) => op.t === 'check' && op.gameId === gameId);
+    if (pending.length) state.sync.queue = q.filter((op) => !pending.includes(op));
+    (state.sync.checkPages[gameId] || []).forEach((pageId) => state.sync.queue.push({ t: 'uncheck', pageId }));
+    delete state.sync.checkPages[gameId];
+    save();
+    flush();
+  }
+  function syncGameUpdate(game, fields) {
+    if (!state.sync.enabled || game.id.startsWith('tmp-')) return; // 追加の操作を送るときに、そのときの中身を送る
+    enqueue({ t: 'updGame', id: game.id, fields });
+  }
+  function syncGameDelete(id) {
+    if (!state.sync.enabled) return;
+    if (id.startsWith('tmp-')) {
+      state.sync.queue = state.sync.queue.filter((op) => op.localId !== id && op.gameId !== id);
+      save();
+      return;
+    }
+    state.sync.queue = state.sync.queue.filter((op) => op.id !== id);
+    enqueue({ t: 'delGame', id });
+  }
+
+  // 仮の ID で足したゲームが Notion に入ったら、本当の ID に付け替える
+  function remapGame(oldId, newIdv) {
+    const g = state.games.find((x) => x.id === oldId);
+    if (g) g.id = newIdv;
+    for (const m of [state.checks, state.sync.checkPages, state.notified]) {
+      if (oldId in m) { m[newIdv] = m[oldId]; delete m[oldId]; }
+    }
+    state.log.forEach((e) => { if (e.gameId === oldId) e.gameId = newIdv; });
+    state.sync.queue.forEach((op) => { if (op.gameId === oldId) op.gameId = newIdv; });
+  }
+
+  async function runOp(op) {
+    if (op.t === 'check') {
+      const r = await api('POST', '/api/checks', op);
+      // 送っている間に外していたら、記録も消す
+      const still = state.checks[op.gameId] && state.checks[op.gameId] >= Date.parse(op.time) - 1000;
+      if (still) (state.sync.checkPages[op.gameId] = state.sync.checkPages[op.gameId] || []).push(r.pageId);
+      else state.sync.queue.push({ t: 'uncheck', pageId: r.pageId });
+    } else if (op.t === 'uncheck') {
+      await api('DELETE', `/api/checks/${op.pageId}`);
+    } else if (op.t === 'addGame') {
+      const g = state.games.find((x) => x.id === op.localId);
+      if (!g) return;
+      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order });
+      remapGame(op.localId, r.id);
+    } else if (op.t === 'updGame') {
+      await api('PATCH', `/api/games/${op.id}`, op.fields);
+    } else if (op.t === 'delGame') {
+      await api('DELETE', `/api/games/${op.id}`);
+    }
+  }
+
+  async function flush() {
+    if (!state.sync.enabled || flushing || !WORKER_URL) return;
+    flushing = true;
+    try {
+      while (state.sync.queue.length) {
+        setSyncStatus('busy');
+        const op = state.sync.queue[0];
+        try {
+          await runOp(op);
+        } catch (e) {
+          if (e.status === 401) { setSyncStatus('auth'); return; }
+          // 送り先がもう無いなど、何度送っても通らないものは捨てる
+          if (!(e.status >= 400 && e.status < 500) || e.status === 409 || e.status === 429) { setSyncStatus('error'); return; }
+        }
+        state.sync.queue.shift();
+        save();
+      }
+      setSyncStatus('ok');
+    } finally {
+      flushing = false;
+    }
+    render();
+  }
+
+  // Notion の内容でゲームの一覧とチェックを置き換える
+  function applyServer(data) {
+    const now = Date.now();
+    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order }));
+    const checks = {};
+    const pages = {};
+    state.games.forEach((g) => {
+      const start = periodOf(g, now).start;
+      data.checks.filter((c) => c.gameId === g.id && Date.parse(c.time) >= start).forEach((c) => {
+        checks[g.id] = Math.max(checks[g.id] || 0, Date.parse(c.time));
+        (pages[g.id] = pages[g.id] || []).push(c.pageId);
+      });
+    });
+    state.checks = checks;
+    state.sync.checkPages = pages;
+    state.sync.lastPull = now;
+    save();
+    render();
+  }
+
+  async function pull() {
+    if (!state.sync.enabled || !WORKER_URL) return;
+    await flush();
+    if (state.sync.queue.length || flushing) return;
+    try {
+      setSyncStatus('busy');
+      const data = await api('GET', '/api/state');
+      if (state.sync.queue.length) return; // 読んでいる間に操作があったら、次の回に読み直す
+      applyServer(data);
+      setSyncStatus('ok');
+    } catch (e) {
+      setSyncStatus(e.status === 401 ? 'auth' : 'error');
+    }
+  }
+
+  // 初めてつなぐ: Notion にデータベースを作り、空なら今の一覧とチェックを送る
+  async function connect(key) {
+    const data = await api('POST', '/api/setup', null, key);
+    if (data.games.length) {
+      if (!confirm(`Notion にある ${data.games.length} 個のゲームの一覧とチェックに置き換えます。よろしいですか？`)) return false;
+      Object.assign(state.sync, { enabled: true, key, queue: [] });
+      applyServer(data);
+      return true;
+    }
+    const games = state.games.map((g, i) => ({ ...g, order: i, localId: g.id }));
+    for (let i = 0; i < games.length; i += 15) {
+      toast(`Notion にゲームを送っています ${Math.min(i + 15, games.length)}/${games.length}`);
+      const r = await api('POST', '/api/games/batch', { games: games.slice(i, i + 15) }, key);
+      r.games.forEach((g) => { remapGame(g.localId, g.id); const x = state.games.find((y) => y.id === g.id); if (x) x.order = g.order; });
+      save();
+    }
+    Object.assign(state.sync, { enabled: true, key, queue: [], checkPages: {} });
+    const now = Date.now();
+    state.games.forEach((g) => { if (isChecked(g, now)) syncCheck(g, ymd(periodOf(g, now).day), state.checks[g.id]); });
+    save();
+    await flush();
+    return true;
+  }
+
+  function fillSync() {
+    $('sy-key').value = state.sync.key;
+    $('sy-connect').hidden = state.sync.enabled;
+    $('sy-key-row').hidden = state.sync.enabled;
+    $('sy-on').hidden = !state.sync.enabled;
+    setSyncStatus(state.sync.enabled ? syncStatus === 'off' ? 'ok' : syncStatus : 'off');
+  }
+  $('sy-connect').addEventListener('click', async () => {
+    const key = $('sy-key').value.trim();
+    if (!key) { $('sy-key').focus(); return; }
+    const btn = $('sy-connect');
+    btn.disabled = true;
+    try {
+      if (await connect(key)) toast('Notion とつなぎました。');
+    } catch (e) {
+      toast(e.status === 401 ? '合言葉が違います。' : 'Notion につながりませんでした。');
+    } finally {
+      btn.disabled = false;
+      fillSync();
+    }
+  });
+  $('sy-now').addEventListener('click', () => pull());
+  $('sy-off').addEventListener('click', () => {
+    if (state.sync.queue.length && !confirm('まだ Notion に送っていない操作があります。同期をやめると送られません。やめますか？')) return;
+    state.sync = defaultSync();
+    save();
+    fillSync();
+    toast('同期をやめました。この端末の中だけで使います。');
+  });
+  $('sync').addEventListener('click', () => pull());
 
   // ---- お知らせ ----
   let toastTimer = 0;
@@ -435,6 +669,10 @@
     const now = Date.now();
     if (Math.floor(now / 60000) !== lastMinute) render();
     checkDeadlines(now);
+    if (state.sync.enabled && !document.hidden) {
+      if (now - state.sync.lastPull >= PULL_EVERY) pull();
+      else if (state.sync.queue.length) flush();
+    }
   }
 
   // ---- バージョン ----
@@ -455,8 +693,11 @@
   if (loaded.fresh) save();
   render();
   setInterval(tick, 15000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); pull(); } });
+  window.addEventListener('online', () => pull());
+  fillSync();
   tick();
+  pull();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then((reg) => { swReg = reg; }).catch(() => { /* 使えない */ });

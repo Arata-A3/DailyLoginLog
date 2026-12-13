@@ -69,7 +69,7 @@
       checks: {},
       log: [],
       notified: {},
-      settings: { view: 'cat', notify: false, before: 30, notifyCats: ['must', 'semi'], doneOpen: false },
+      settings: { view: 'cat', notify: false, before: 30, notifyCats: ['must', 'semi'], showDone: {} },
       sync: defaultSync(),
       lastVersion: null,
     };
@@ -99,6 +99,9 @@
   const loaded = load();
   const state = loaded.state;
   state.games.forEach((g, i) => { if (!Number.isFinite(g.order)) g.order = i; });
+  // 畳んでいる区分（前の版はクリア済みだけ開け閉めできた）
+  if (!Array.isArray(state.settings.closed)) state.settings.closed = state.settings.doneOpen ? [] : ['done'];
+  delete state.settings.doneOpen;
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) { toast('保存できませんでした。'); }
   }
@@ -163,7 +166,7 @@
     const tag = opts.showTag ? `<span class="tag">${esc(cat.label)}</span>` : '';
     if (editing) {
       return `<div class="row editing ${cat.cls}" data-id="${esc(game.id)}">
-        <div class="main"><span class="name">${esc(game.name)}</span><span class="meta">${tag}<span>${deadlineLabel(game.deadline)}まで</span></span></div>
+        <div class="main"><span class="name">${esc(game.name)}</span><span class="meta"><button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(game.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button><span>${deadlineLabel(game.deadline)}まで</span></span></div>
         <div class="edit-btns">
           <button type="button" class="icon-btn" data-act="up" aria-label="上へ"${opts.first ? ' disabled' : ''}>${icon('up')}</button>
           <button type="button" class="icon-btn" data-act="down" aria-label="下へ"${opts.last ? ' disabled' : ''}>${icon('down')}</button>
@@ -171,11 +174,11 @@
         </div></div>`;
     }
     const left = checked
-      ? `<span class="left"><b>済み</b>${hm(state.checks[game.id])}</span>`
-      : `<span class="left"><b>${leftLabel(p.end - now)}</b>${deadlineLabel(game.deadline)}まで</span>`;
+      ? `<span class="left"><b>済み</b> ${hm(state.checks[game.id])}</span>`
+      : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${deadlineLabel(game.deadline)}まで</span>`;
     return `<button type="button" class="row ${cat.cls}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}">
       <span class="box">${icon('check')}</span>
-      <span class="main"><span class="name">${esc(game.name)}</span>${tag ? `<span class="meta">${tag}</span>` : ''}</span>
+      <span class="main"><span class="name">${esc(game.name)}</span>${tag}</span>
       ${left}</button>`;
   }
 
@@ -204,31 +207,58 @@
     if (view === 'time') {
       const items = state.games.map((g) => ({ g, end: periodOf(g, now).end, checked: isChecked(g, now) }));
       items.sort((a, b) => (a.checked - b.checked) || (a.end - b.end) || a.g.name.localeCompare(b.g.name, 'ja'));
-      html = `<div class="group"><div class="rows">${items.map((it) => rowHtml(it.g, now, { showTag: true })).join('')}</div></div>`;
+      html = `<div class="group"><div class="rows">${listRows(items.filter((it) => !it.checked).map((it) => it.g), items.filter((it) => it.checked).map((it) => it.g), 'time', now, { showTag: true })}</div></div>`;
       if (!items.length) html = '<p class="empty">ゲームがありません。右上の編集から追加できます。</p>';
     } else {
       html = CATS.map((c) => {
         const gs = state.games.filter((g) => g.cat === c.id);
         const n = gs.filter((g) => isChecked(g, now)).length;
-        const rows = gs.length
-          ? gs.map((g, i) => rowHtml(g, now, { first: i === 0, last: i === gs.length - 1 })).join('')
-          : '<p class="empty">ありません</p>';
         const add = editing ? `<button type="button" class="btn small add" data-add="${c.id}">${icon('plus')}追加</button>` : '';
-        const head = `<span class="bar"></span>${esc(c.label)}<span class="count">${n}/${gs.length}</span>${add}`;
-        if (c.id === 'done' && !editing) {
-          return `<details class="group ${c.cls}" id="grp-done"${state.settings.doneOpen ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}${head}</summary><div class="rows">${rows}</div></details>`;
+        const count = gs.length && n === gs.length ? '<span class="count all-done">完了</span>' : `<span class="count">${n}/${gs.length}</span>`;
+        const head = `<span class="bar"></span>${esc(c.label)}${count}${add}`;
+        if (editing) {
+          const rows = gs.length
+            ? gs.map((g, i) => rowHtml(g, now, { first: i === 0, last: i === gs.length - 1 })).join('')
+            : '<p class="empty">ありません</p>';
+          return `<section class="group ${c.cls}"><div class="group-head">${head}</div><div class="rows">${rows}</div></section>`;
         }
-        return `<section class="group ${c.cls}"><div class="group-head">${head}</div><div class="rows">${rows}</div></section>`;
+        const rows = gs.length
+          ? listRows(gs.filter((g) => !isChecked(g, now)), gs.filter((g) => isChecked(g, now)), c.id, now, {})
+          : '<p class="empty">ありません</p>';
+        const open = !state.settings.closed.includes(c.id);
+        return `<details class="group ${c.cls}" data-cat="${c.id}"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}${head}</summary><div class="rows">${rows}</div></details>`;
       }).join('');
     }
     $('list').innerHTML = html;
-    const det = $('grp-done');
-    if (det) det.addEventListener('toggle', () => { state.settings.doneOpen = det.open; save(); });
+    $('list').querySelectorAll('details[data-cat]').forEach((det) => det.addEventListener('toggle', () => {
+      const closed = state.settings.closed.filter((id) => id !== det.dataset.cat);
+      if (!det.open) closed.push(det.dataset.cat);
+      state.settings.closed = closed;
+      save();
+    }));
+  }
+
+  // チェックしていないものを並べ、済みのものは「済み N件を表示」を押したときだけ出す
+  function listRows(todo, done, key, now, opts) {
+    const show = !!state.settings.showDone[key];
+    let html = todo.map((g) => rowHtml(g, now, opts)).join('');
+    if (show) html += done.map((g) => rowHtml(g, now, opts)).join('');
+    if (done.length) html += `<button type="button" class="more" data-more="${key}" aria-expanded="${show}">${icon(show ? 'up' : 'down')}${show ? '済みを隠す' : `済み ${done.length}件を表示`}</button>`;
+    return html;
   }
 
   $('list').addEventListener('click', (e) => {
+    if (Date.now() - longAt < 800) { longAt = 0; return; } // 長押しのあとに来るクリック
     const add = e.target.closest('[data-add]');
     if (add) { openGame(null, add.dataset.add); return; }
+    const more = e.target.closest('[data-more]');
+    if (more) {
+      const k = more.dataset.more;
+      state.settings.showDone[k] = !state.settings.showDone[k];
+      save();
+      render();
+      return;
+    }
     const row = e.target.closest('.row');
     if (!row) return;
     const id = row.dataset.id;
@@ -236,8 +266,74 @@
     const act = e.target.closest('[data-act]');
     if (!act) return;
     if (act.dataset.act === 'edit') openGame(id);
+    else if (act.dataset.act === 'cat') openCat(id);
     else move(id, act.dataset.act === 'up' ? -1 : 1);
   });
+
+  // 行を長押し（PC では右クリック）すると区分を選べる
+  let press = null;
+  let longAt = 0;
+  const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+  $('list').addEventListener('pointerdown', (e) => {
+    cancelPress();
+    const row = e.target.closest('.row');
+    if (!row || editing || e.button) return;
+    const id = row.dataset.id;
+    press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+      press = null;
+      longAt = Date.now();
+      if (navigator.vibrate) navigator.vibrate(15);
+      openCat(id);
+    }, 500) };
+  });
+  $('list').addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
+  });
+  ['pointerup', 'pointercancel'].forEach((t) => $('list').addEventListener(t, cancelPress));
+  $('list').addEventListener('contextmenu', (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    e.preventDefault();
+    cancelPress();
+    if (!dlgCat.open) openCat(row.dataset.id);
+  });
+
+  // ---- 区分を変える ----
+  const dlgCat = $('dlg-cat');
+  let catId = null;
+  let catOpenedAt = 0;
+  function openCat(id) {
+    const g = state.games.find((x) => x.id === id);
+    if (!g) return;
+    catId = id;
+    catOpenedAt = Date.now();
+    $('cat-title').textContent = g.name;
+    $('cat-list').innerHTML = CATS.map((c) => `<button type="button" class="cat-choice ${c.cls}" data-cat="${c.id}" aria-current="${c.id === g.cat}"><span class="bar"></span>${esc(c.label)}${c.id === g.cat ? icon('check') : ''}</button>`).join('');
+    dlgCat.showModal();
+  }
+  function setCat(id, cat) {
+    const g = state.games.find((x) => x.id === id);
+    if (!g || g.cat === cat) return;
+    // 新しい区分の最後に移す
+    state.games = state.games.filter((x) => x !== g);
+    const idx = state.games.map((x) => x.cat).lastIndexOf(cat);
+    g.cat = cat;
+    g.order = Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
+    if (idx < 0) state.games.push(g); else state.games.splice(idx + 1, 0, g);
+    syncGameUpdate(g, { cat, order: g.order });
+    save();
+    render();
+    toast(`「${g.name}」を${catOf(cat).label}にしました。`);
+  }
+  $('cat-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]');
+    if (!b) return;
+    dlgCat.close();
+    setCat(catId, b.dataset.cat);
+  });
+  $('cat-close').addEventListener('click', () => dlgCat.close());
+  $('cat-edit').addEventListener('click', () => { dlgCat.close(); openGame(catId); });
+  dlgCat.addEventListener('click', (e) => { if (e.target === dlgCat && Date.now() - catOpenedAt > 400) dlgCat.close(); });
 
   // 同じ区分の中で 1 つ上・下と入れ替える
   function move(id, dir) {

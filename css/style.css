@@ -84,7 +84,7 @@ h1 { font-size: 19px; margin: 0; letter-spacing: .02em; }
 main { padding: 8px 12px 24px; }
 
 /* 区分 */
-.group { margin-top: 14px; }
+.group { margin-top: 10px; }
 .group > summary, .group-head {
   list-style: none; display: flex; align-items: center; gap: 8px;
   padding: 6px 4px; font-weight: 700; font-size: 14px; color: var(--muted);
@@ -95,6 +95,7 @@ main { padding: 8px 12px 24px; }
 .group[open] > summary .chev { transform: rotate(90deg); }
 .group-head .bar, .group > summary .bar { width: 4px; height: 16px; border-radius: 2px; }
 .group .count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.group .count.all-done { color: var(--ok); font-weight: 600; }
 .group .add { margin-left: auto; }
 
 .cat-must { --c: var(--c-must); }
@@ -104,31 +105,42 @@ main { padding: 8px 12px 24px; }
 .bar, .dot { background: var(--c); }
 
 /* 1 行 */
-.rows { display: flex; flex-direction: column; gap: 6px; }
+.rows { display: flex; flex-direction: column; gap: 4px; }
 .row {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 10px;
   width: 100%; text-align: left;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  padding: 10px 12px; min-height: 54px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 5px 10px; min-height: 44px;
   transition: background .12s;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 button.row:hover { background: var(--panel2); }
 .row .box {
-  width: 26px; height: 26px; flex: none; border-radius: 8px;
+  width: 22px; height: 22px; flex: none; border-radius: 7px;
   border: 2px solid var(--c); display: grid; place-items: center; color: #fff;
 }
 .row.checked .box { background: var(--ok); border-color: var(--ok); }
-.row .box .ic { width: 18px; height: 18px; opacity: 0; }
+.row .box .ic { width: 16px; height: 16px; opacity: 0; }
 .row.checked .box .ic { opacity: 1; }
-.row .main { flex: 1; min-width: 0; }
-.row .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.row .main { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.row .name { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+.row.checked { opacity: .7; }
 .row.checked .name { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
 .row .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-.row .tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--c); color: var(--c); font-size: 11px; }
+.row .tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--c); color: var(--c); font-size: 11px; background: none; }
 .row .left { margin-left: auto; text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.row .left b { display: block; font-size: 14px; color: var(--text); font-weight: 600; }
+.row .left b { font-size: 13px; color: var(--text); font-weight: 600; }
 .row.soon:not(.checked) .left, .row.soon:not(.checked) .left b { color: var(--warn); }
 .row.checked .left b { color: var(--muted); font-weight: 500; }
+
+/* 済みを出す・隠す */
+.more {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; width: 100%; border: 1px dashed var(--line); border-radius: 10px;
+  background: none; color: var(--muted); font-size: 13px;
+}
+.more:hover { background: var(--panel2); color: var(--text); }
+.more .ic { width: 16px; height: 16px; }
 
 /* 編集のとき */
 .row.editing { cursor: default; }
@@ -136,6 +148,19 @@ button.row:hover { background: var(--panel2); }
 .row .edit-btns .icon-btn { width: 36px; height: 36px; color: var(--muted); }
 .row .edit-btns .icon-btn:hover { color: var(--text); }
 .row .edit-btns .icon-btn:disabled { opacity: .3; cursor: default; background: none; }
+.row .tag-btn { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; padding: 4px 6px 4px 8px; border-radius: 7px; }
+.row .tag-btn .ic { width: 14px; height: 14px; }
+
+/* 区分を選ぶ */
+.dlg-cat h2 { overflow-wrap: anywhere; }
+.cat-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.cat-choice {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); font-size: 15px; text-align: left;
+}
+.cat-choice .bar { width: 4px; height: 18px; border-radius: 2px; }
+.cat-choice .ic { margin-left: auto; color: var(--ok); }
+.cat-choice[aria-current="true"] { border-color: var(--c); font-weight: 700; }
 
 .empty { color: var(--muted); font-size: 13px; padding: 6px 4px; }
 

@@ -102,6 +102,7 @@
   const state = loaded.state;
   state.games.forEach((g, i) => { if (!Number.isFinite(g.order)) g.order = i; });
   // 畳んでいる区分（前の版はクリア済みだけ開け閉めできた）
+  if (!Array.isArray(state.settings.folded)) state.settings.folded = [];
   if (!Array.isArray(state.settings.closed)) state.settings.closed = state.settings.doneOpen ? [] : ['done'];
   delete state.settings.doneOpen;
   delete state.settings.view;
@@ -226,8 +227,10 @@
       const soon = end && end - now <= SOON_MIN * 60000;
       const left = end ? `<span class="left"><b>${leftLabel(end - now)}</b></span>` : '<span class="left"><b>済み</b></span>';
       const tag = opts.showTag ? `<span class="tag">${esc(cat.label)}</span>` : '';
-      head = `<div class="row group-row ${cat.cls}${soon ? ' soon' : ''}${end ? '' : ' checked'}" data-id="${esc(group.id)}"${gcAttr(group)}>
-        <span class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="count">${n}/${kids.length}</span>${tag}</span>${left}</div>`;
+      const open = !state.settings.folded.includes(group.id);
+      head = `<button type="button" class="row group-row ${cat.cls}${soon ? ' soon' : ''}${end ? '' : ' checked'}" data-id="${esc(group.id)}" aria-expanded="${open}"${gcAttr(group)}>
+        <span class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="count">${n}/${kids.length}</span>${tag}</span>${left}<span class="fold">${icon('chev')}</span></button>`;
+      if (!open) return `<div class="tree ${cat.cls}">${head}</div>`;
     }
     const sorted = editing ? kids : kids.slice().sort((a, b) => periodOf(a, now).end - periodOf(b, now).end);
     const rows = sorted.length
@@ -341,6 +344,7 @@
     const row = e.target.closest('.row');
     if (!row) return;
     const id = row.dataset.id;
+    if (!editing && row.classList.contains('group-row')) { fold(id); return; }
     if (!editing) { toggle(id); return; }
     const act = e.target.closest('[data-act]');
     if (!act) return;
@@ -348,6 +352,15 @@
     else if (act.dataset.act === 'cat') openCat(id);
     else move(id, act.dataset.act === 'up' ? -1 : 1);
   });
+
+  // まとめの行を押すと、中のゲームを畳む・開く
+  function fold(id) {
+    const f = state.settings.folded;
+    const i = f.indexOf(id);
+    if (i < 0) f.push(id); else f.splice(i, 1);
+    save();
+    render();
+  }
 
   // 行を長押し（PC では右クリック）すると区分を選べる
   let press = null;

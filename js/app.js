@@ -18,24 +18,24 @@
 
   // 最初の一覧（README の「元にしたもの」）。締め切りは 0 時からの分。
   const INITIAL = [
-    ['must', 24, ['ツムツム', 'ラムの泉']],
-    ['must', 25, ['HoYoLAB(スタレ)', 'HoYoLAB(ゼンゼロ)']],
-    ['must', 28, ['サモンズ', 'モンスト']],
-    ['must', 29, ['学園アイドルマスター', 'Shadowverse Worlds Beyond ログイン', 'Shadowverse Worlds Beyond ミッション', 'グラブル', 'ペルソナ５ The Phantom X']],
-    ['semi', 24, ['ツイステ']],
-    ['semi', 29, ['ウマ娘', 'DQスマグロ', '崩壊：スターレイル']],
+    ['must', 24, ['LINE：ディズニー ツムツム', 'ラムの泉とダンジョン']],
+    ['must', 25, ['HoYoLAB 崩壊：スターレイル', 'HoYoLAB ゼンレスゾーンゼロ']],
+    ['must', 28, ['サモンズボード', 'モンスターストライク']],
+    ['must', 29, ['学園アイドルマスター', 'Shadowverse Worlds Beyond ログイン', 'Shadowverse Worlds Beyond ミッション', 'グランブルーファンタジー', 'ペルソナ５ The Phantom X']],
+    ['semi', 24, ['ディズニー ツイステッドワンダーランド']],
+    ['semi', 29, ['ウマ娘 プリティーダービー', 'ドラゴンクエスト スマッシュグロウ', '崩壊：スターレイル']],
     ['semi', 33, ['ネンサバ']],
-    ['semi', 39, ['ポケ森 コンプ']],
+    ['semi', 39, ['どうぶつの森 ポケットキャンプ コンプリート']],
     ['opt', 17, ['ウォレル']],
-    ['opt', 24, ['Pokémon GO', 'MH Now', 'キャプテン スターワン', 'オセロニア', 'ピッコマ']],
-    ['opt', 25, ['Gジェネ ET']],
-    ['opt', 27, ['lol']],
-    ['opt', 28, ['パンドランド', 'SNAP', 'トリッカル']],
-    ['opt', 29, ['ゼンレスゾーンゼロ', 'メタルストーム', '鳴潮']],
+    ['opt', 24, ['Pokémon GO', 'Monster Hunter Now', 'キャプテン スターワン', '逆転オセロニア', 'ピッコマ']],
+    ['opt', 25, ['SDガンダム ジージェネレーション エターナル']],
+    ['opt', 27, ['League of Legends']],
+    ['opt', 28, ['パンドランド', 'MARVEL SNAP', 'トリッカル・もちもちほっぺ大作戦']],
+    ['opt', 29, ['ゼンレスゾーンゼロ', 'メタルストーム', '鳴潮', 'あつまれ どうぶつの森']],
     ['opt', 30, ['雀魂']],
     ['opt', 32, ['杖と剣の伝説']],
-    ['opt', 33, ['AFKジャーニー', 'ポケモンユナイト', '最強ドラゴン']],
-    ['opt', 39, ['New 電波人間のRPG FREE!', 'Pokémon Masters EX', 'ポケまぜ', 'Pixel RPG', 'Pokémon Card']],
+    ['opt', 33, ['AFK：ジャーニー', 'Pokémon UNITE', '最強ドラゴン']],
+    ['opt', 39, ['New 電波人間のRPG FREE!', 'Pokémon Masters EX', 'ようこそ！ポケモンカフェ ～まぜまぜパズル～', 'Pixel RPG', 'Pokémon Trading Card Game Pocket']],
     ['done', 24, ['デビラビローグ']],
     ['done', 33, ['パズドラゼロ']],
   ];
@@ -159,6 +159,9 @@
   const kidsOf = (gid) => state.games.filter((g) => g.parent === gid && !g.group);
   const topsOf = (cat) => state.games.filter((g) => g.cat === cat && !groupOf(g));
   const fullName = (g) => { const p = groupOf(g); return p ? `${p.name} ${g.name}` : g.name; };
+  // イメージカラー（まとめの中のゲームは、色が無ければまとめの色）
+  const colorOf = (g) => { const c = g.color || (groupOf(g) || {}).color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : null; };
+  const gcAttr = (g) => { const c = colorOf(g); return c ? ` style="--gc:${c}"` : ''; };
   const nextOrder = () => Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
 
   // ---- チェック ----
@@ -205,14 +208,14 @@
     const child = opts.child ? ' child' : '';
     if (editing) {
       const catBtn = opts.child ? '' : `<button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(game.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button>`;
-      return `<div class="row editing ${cat.cls}${child}" data-id="${esc(game.id)}">
+      return `<div class="row editing ${cat.cls}${child}" data-id="${esc(game.id)}"${gcAttr(game)}>
         <div class="main"><span class="name">${esc(name)}</span><span class="meta">${catBtn}<span>${deadlineLabel(game.deadline)}まで</span></span></div>
         ${editBtns(game, opts)}</div>`;
     }
     const left = checked
       ? `<span class="left"><b>済み</b> ${hm(state.checks[game.id])}</span>`
       : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${deadlineLabel(game.deadline)}まで</span>`;
-    return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}">
+    return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}"${gcAttr(game)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(name)}</span>${tag}</span>
       ${left}</button>`;
@@ -227,7 +230,7 @@
     if (editing) {
       const catBtn = `<button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(group.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button>`;
       const addKid = `<button type="button" class="icon-btn" data-add-kid="${esc(group.id)}" aria-label="${esc(group.name)}の中に追加">${icon('plus')}</button>`;
-      head = `<div class="row editing group-row ${cat.cls}" data-id="${esc(group.id)}">
+      head = `<div class="row editing group-row ${cat.cls}" data-id="${esc(group.id)}"${gcAttr(group)}>
         <div class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="meta">${catBtn}<span>${kids.length}個</span></span></div>
         ${editBtns(group, opts, addKid)}</div>`;
     } else {
@@ -236,7 +239,7 @@
       const soon = end && end - now <= SOON_MIN * 60000;
       const left = end ? `<span class="left"><b>${leftLabel(end - now)}</b></span>` : '<span class="left"><b>済み</b></span>';
       const tag = opts.showTag ? `<span class="tag">${esc(cat.label)}</span>` : '';
-      head = `<div class="row group-row ${cat.cls}${soon ? ' soon' : ''}${end ? '' : ' checked'}" data-id="${esc(group.id)}">
+      head = `<div class="row group-row ${cat.cls}${soon ? ' soon' : ''}${end ? '' : ' checked'}" data-id="${esc(group.id)}"${gcAttr(group)}>
         <span class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="count">${n}/${kids.length}</span>${tag}</span>${left}</div>`;
     }
     const sorted = editing ? kids : kids.slice().sort((a, b) => periodOf(a, now).end - periodOf(b, now).end);
@@ -478,6 +481,9 @@
     if (p) $('g-cat').value = p.cat;
   }
   $('g-parent').addEventListener('change', syncParentField);
+  function syncColorField() { $('g-color').disabled = !$('g-color-on').checked; }
+  $('g-color-on').addEventListener('change', syncColorField);
+  $('g-color').addEventListener('input', () => { $('g-color-on').checked = true; });
 
   function openGame(id, opt) {
     opt = opt || {};
@@ -501,6 +507,9 @@
     $('g-min').value = String(dl % 60 - (dl % 15));
     $('g-hour').required = !editingGroup;
     $('g-delete').hidden = !g;
+    $('g-color-on').checked = !!(g && g.color);
+    $('g-color').value = (g && g.color) || '#888888';
+    syncColorField();
     syncParentField();
     updateHint();
     dlgGame.showModal();
@@ -514,15 +523,16 @@
     const deadline = h * 60 + (editingGroup ? 0 : parseInt($('g-min').value, 10) || 0);
     const parent = editingGroup ? null : ($('g-parent').value || null);
     const cat = parent ? byId(parent).cat : $('g-cat').value;
+    const color = $('g-color-on').checked ? $('g-color').value : null;
     const g = editingId && byId(editingId);
     if (g && g.group) {
       const catChanged = g.cat !== cat;
       if (catChanged) placeLast(g, cat);
-      g.name = name;
-      syncGameUpdate(g, catChanged ? { name, cat, order: g.order } : { name });
+      Object.assign(g, { name, color });
+      syncGameUpdate(g, catChanged ? { name, color, cat, order: g.order } : { name, color });
       if (catChanged) kidsOf(g.id).forEach((k) => { k.cat = cat; syncGameUpdate(k, { cat }); });
     } else if (g) {
-      const fields = { name, cat, deadline };
+      const fields = { name, cat, deadline, color };
       if (g.deadline !== deadline) delete state.checks[g.id];
       const oldParent = groupOf(g) ? g.parent : null;
       if (parent !== oldParent || (!parent && g.cat !== cat)) {
@@ -531,10 +541,10 @@
         if (parent) { g.cat = cat; g.order = nextOrder(); } else placeLast(g, cat);
         Object.assign(fields, { parent, order: g.order });
       }
-      Object.assign(g, { name, cat, deadline });
+      Object.assign(g, { name, cat, deadline, color });
       syncGameUpdate(g, fields);
     } else {
-      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order: nextOrder(), parent };
+      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order: nextOrder(), parent, color };
       if (editingGroup) Object.assign(ng, { group: true, parent: null });
       if (parent) state.games.push(ng);
       else {
@@ -731,7 +741,7 @@
       const g = state.games.find((x) => x.id === op.localId);
       if (!g) return;
       if (g.parent && g.parent.startsWith('tmp-')) throw Object.assign(new Error('parent not sent'), { status: 503 });
-      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group });
+      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null });
       remapGame(op.localId, r.id);
     } else if (op.t === 'updGame') {
       await api('PATCH', `/api/games/${op.id}`, op.fields);
@@ -767,7 +777,7 @@
   // Notion の内容でゲームの一覧とチェックを置き換える
   function applyServer(data) {
     const now = Date.now();
-    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group }));
+    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null }));
     const checks = {};
     const pages = {};
     state.games.forEach((g) => {

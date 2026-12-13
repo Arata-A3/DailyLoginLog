@@ -44,9 +44,7 @@ https://arata-a3.github.io/DailyLoginLog/
 - URL: `https://daily-login-log.daily-login-log-worker.workers.dev`（`js/app.js` の `WORKER_URL`）
 - `worker/wrangler.toml` の `PARENT_PAGE_ID`: Notion の「デイリーログ」ページの ID
 - 秘密の値（Worker の secret）: `NOTION_TOKEN`（Notion の API トークン。有効期限なし）、`APP_KEY`（アプリに入れる合言葉）。手元では `worker/.secrets/` に置いている（git には入れない）。
-- 置き直し: `cd worker && npm install && npx wrangler deploy`。secret の入れ直しは `tr -d '
-
- ' < .secrets/notion-token.txt | npx wrangler secret put NOTION_TOKEN`。
+- 置き直し: `cd worker && npm install && npx wrangler deploy`。secret の入れ直しは `tr -d '\r\n' < .secrets/notion-token.txt | npx wrangler secret put NOTION_TOKEN`。
 - Notion の API は `2025-09-03` 版（データベースの中の data source に読み書きする形）。
 
 ### これから

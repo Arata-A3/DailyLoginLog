@@ -8,8 +8,8 @@ const CAT_IDS = Object.fromEntries(Object.entries(CATS).map(([k, v]) => [v, k]))
 const ORIGINS = ['https://arata-a3.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765'];
 
 let cache = null; // { games: dataSourceId, log: dataSourceId }
-// あとから足した列（まとめの親子）
-const EXTRA_GAME_PROPS = { 親: { rich_text: {} }, まとめ: { checkbox: {} } };
+// あとから足した列（まとめの親子、イメージカラー）
+const EXTRA_GAME_PROPS = { 親: { rich_text: {} }, まとめ: { checkbox: {} }, 色: { rich_text: {} } };
 
 class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
@@ -111,6 +111,7 @@ function toGame(page) {
     order: (p['順番'] && p['順番'].number) ?? 0,
     parent: text(p['親']) || null,
     group: !!(p['まとめ'] && p['まとめ'].checkbox),
+    color: text(p['色']) || null,
   };
 }
 
@@ -121,6 +122,7 @@ function gameProps(g) {
   if (g.deadline !== undefined) props['締め切り'] = { number: Math.round(g.deadline) / 60 };
   if (g.order !== undefined) props['順番'] = { number: g.order };
   if (g.parent !== undefined) props['親'] = { rich_text: g.parent ? [{ type: 'text', text: { content: String(g.parent) } }] : [] };
+  if (g.color !== undefined) props['色'] = { rich_text: g.color ? [{ type: 'text', text: { content: String(g.color).slice(0, 20) } }] : [] };
   if (g.group !== undefined) props['まとめ'] = { checkbox: !!g.group };
   return props;
 }

@@ -98,6 +98,13 @@ async function queryAll(env, dsId, body) {
   return out;
 }
 
+// time_zone を付けるときは、時差の無い日本時間の表記で渡す（UTC のまま渡すと 9 時間ずれる）
+function tokyoLocal(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) throw new HttpError(400, 'bad time');
+  return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 19);
+}
+
 const text = (p) => (p && (p.title || p.rich_text) || []).map((t) => t.plain_text).join('');
 
 function toGame(page) {
@@ -187,7 +194,7 @@ async function handle(req, env, url) {
         ゲーム: { title: [{ type: 'text', text: { content: String(body.name || '').slice(0, 200) } }] },
         日付: { date: { start: String(body.date).slice(0, 10) } },
         区分: { select: { name: CATS[body.cat] || CATS.opt } },
-        時刻: { date: { start: body.time, time_zone: 'Asia/Tokyo' } },
+        時刻: { date: { start: tokyoLocal(body.time), time_zone: 'Asia/Tokyo' } },
         ゲームID: { rich_text: [{ type: 'text', text: { content: String(body.gameId) } }] },
       },
     });

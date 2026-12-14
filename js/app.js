@@ -62,8 +62,9 @@
     return out;
   }
   // 同期: queue は Notion へまだ送っていない操作、checkPages はゲームごとの今の期間の記録のページ
+  // sent と gone は、送ったばかり・消したばかりの記録のページ（Notion の読み出しに出てくるまでの遅れの分）
   function defaultSync() {
-    return { enabled: false, key: '', queue: [], checkPages: {}, lastPull: 0 };
+    return { enabled: false, key: '', queue: [], checkPages: {}, lastPull: 0, sent: {}, gone: {} };
   }
   function defaultState() {
     return {
@@ -153,24 +154,34 @@
   const nextOrder = () => Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
 
   // ---- チェック ----
-  function toggle(id) {
+  // at を渡すと、その時刻のチェックとして付け直す（取り消しで外したものを戻すとき）
+  function toggle(id, at, quiet) {
     const game = byId(id);
     if (!game || game.group) return;
     const now = Date.now();
     const p = periodOf(game, now);
-    if (isChecked(game, now)) {
+    const was = isChecked(game, now);
+    const prev = state.checks[id];
+    if (was) {
       delete state.checks[id];
       state.log = state.log.filter((e) => !(e.gameId === id && e.date === ymd(p.day)));
       syncUncheck(id);
     } else {
-      state.checks[id] = now;
-      state.log.push({ date: ymd(p.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(now).toISOString() });
+      const t = at && at >= p.start ? at : now;
+      state.checks[id] = t;
+      state.log.push({ date: ymd(p.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(t).toISOString() });
       const limit = now - LOG_KEEP_DAYS * DAY_MIN * 60000;
       state.log = state.log.filter((e) => Date.parse(e.time) >= limit);
-      syncCheck(game, ymd(p.day), now);
+      syncCheck(game, ymd(p.day), t);
     }
     save();
     render();
+    if (!quiet) {
+      toast(`「${fullName(game)}」を${was ? '外しました' : '済みにしました'}`, 5000, {
+        label: '元に戻す',
+        fn: () => { if (isChecked(game, Date.now()) !== was) toggle(id, was ? prev : 0, true); },
+      });
+    }
   }
 
   // ---- 表示 ----
@@ -533,7 +544,11 @@
       if (catChanged) kidsOf(g.id).forEach((k) => { k.cat = cat; syncGameUpdate(k, { cat }); });
     } else if (g) {
       const fields = { name, cat, deadline, color };
-      if (g.deadline !== deadline) delete state.checks[g.id];
+      // 締め切りを変えて今の期間から外れるチェックは、Notion の記録も外す
+      if (g.deadline !== deadline && isChecked(g, Date.now()) && !isChecked({ ...g, deadline }, Date.now())) {
+        delete state.checks[g.id];
+        syncUncheck(g.id);
+      }
       const oldParent = groupOf(g) ? g.parent : null;
       if (parent !== oldParent || (!parent && g.cat !== cat)) {
         // まとめや区分が変わったら、新しい並びの最後に入れる
@@ -649,6 +664,7 @@
   // ---- 同期（Worker を通して Notion と読み書きする） ----
   const WORKER_URL = 'https://daily-login-log.daily-login-log-worker.workers.dev';
   const PULL_EVERY = 2 * 60000;
+  const SETTLE = 10 * 60000; // 送った・消した記録が Notion の読み出しにそろうまで待つ長さ
   let syncStatus = 'off'; // off / ok / busy / error / auth
   let flushing = false;
 
@@ -693,7 +709,10 @@
     const q = state.sync.queue;
     const pending = q.filter((op) => op.t === 'check' && op.gameId === gameId);
     if (pending.length) state.sync.queue = q.filter((op) => !pending.includes(op));
-    (state.sync.checkPages[gameId] || []).forEach((pageId) => state.sync.queue.push({ t: 'uncheck', pageId }));
+    (state.sync.checkPages[gameId] || []).forEach((pageId) => {
+      state.sync.queue.push({ t: 'uncheck', pageId });
+      delete state.sync.sent[pageId];
+    });
     delete state.sync.checkPages[gameId];
     save();
     flush();
@@ -733,10 +752,13 @@
       const r = await api('POST', '/api/checks', op);
       // 送っている間に外していたら、記録も消す
       const still = state.checks[op.gameId] && state.checks[op.gameId] >= Date.parse(op.time) - 1000;
-      if (still) (state.sync.checkPages[op.gameId] = state.sync.checkPages[op.gameId] || []).push(r.pageId);
-      else state.sync.queue.push({ t: 'uncheck', pageId: r.pageId });
+      if (still) {
+        (state.sync.checkPages[op.gameId] = state.sync.checkPages[op.gameId] || []).push(r.pageId);
+        state.sync.sent[r.pageId] = { gameId: op.gameId, time: Date.parse(op.time), at: Date.now() };
+      } else state.sync.queue.push({ t: 'uncheck', pageId: r.pageId });
     } else if (op.t === 'uncheck') {
       await api('DELETE', `/api/checks/${op.pageId}`);
+      state.sync.gone[op.pageId] = Date.now();
     } else if (op.t === 'addGame') {
       const g = state.games.find((x) => x.id === op.localId);
       if (!g) return;
@@ -777,12 +799,22 @@
   // Notion の内容でゲームの一覧とチェックを置き換える
   function applyServer(data) {
     const now = Date.now();
+    const { sent, gone } = state.sync;
+    // 古くなった覚えを捨てる
+    for (const id of Object.keys(sent)) if (now - sent[id].at >= SETTLE) delete sent[id];
+    for (const id of Object.keys(gone)) if (now - gone[id] >= SETTLE) delete gone[id];
+    // 送ったばかりでまだ読み出しに出てこない記録は足し、消したばかりでまだ出てくる記録は除く
+    const listed = new Set(data.checks.map((c) => c.pageId));
+    const all = data.checks.filter((c) => !gone[c.pageId]);
+    Object.entries(sent).forEach(([pageId, s]) => {
+      if (!listed.has(pageId)) all.push({ pageId, gameId: s.gameId, time: new Date(s.time).toISOString() });
+    });
     state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null }));
     const checks = {};
     const pages = {};
     state.games.forEach((g) => {
       const start = periodOf(g, now).start;
-      data.checks.filter((c) => c.gameId === g.id && Date.parse(c.time) >= start).forEach((c) => {
+      all.filter((c) => c.gameId === g.id && Date.parse(c.time) >= start).forEach((c) => {
         checks[g.id] = Math.max(checks[g.id] || 0, Date.parse(c.time));
         (pages[g.id] = pages[g.id] || []).push(c.pageId);
       });
@@ -901,9 +933,24 @@
 
   // ---- お知らせ ----
   let toastTimer = 0;
-  function toast(msg, ms) {
+  // act を渡すと、押せるボタン（{ label, fn }）を横に出す
+  function toast(msg, ms, act) {
     const el = $('toast');
     el.textContent = msg;
+    el.classList.toggle('has-act', !!act);
+    if (act) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'toast-act';
+      b.textContent = act.label;
+      b.addEventListener('click', () => {
+        clearTimeout(toastTimer);
+        if (el.hidePopover) { try { el.hidePopover(); } catch (_) { /* 出ていない */ } }
+        el.classList.remove('show');
+        act.fn();
+      });
+      el.appendChild(b);
+    }
     clearTimeout(toastTimer);
     if (el.showPopover) {
       try { el.hidePopover(); } catch (_) { /* 出ていない */ }

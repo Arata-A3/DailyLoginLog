@@ -227,6 +227,8 @@ main > .rows { margin-top: 10px; }
   pointer-events: none; white-space: pre-line;
 }
 .toast:not(:popover-open):not(.show) { display: none; }
+.toast.has-act { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+.toast-act { flex: none; border: none; background: none; padding: 6px 4px; margin: -6px -4px; color: #aab4ff; font: inherit; font-weight: 700; cursor: pointer; }
 
 /* 同期の印 */
 .now-wrap { display: inline-flex; align-items: center; gap: 6px; }

@@ -263,3 +263,10 @@ button.row.group-row { cursor: pointer; }
 .next-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; padding: 0 4px; font-weight: 700; font-size: 14px; color: var(--muted); }
 .next-head .bar { width: 4px; height: 16px; border-radius: 2px; }
 .field[hidden] { display: none; }
+
+/* 締め切りを過ぎた前の期間の分 */
+.late-group { margin: 2px 0 10px; }
+.late-group > summary { flex-wrap: wrap; }
+.late-group .late-note { font-weight: 400; font-size: 12px; margin-left: auto; }
+.row.late { opacity: .85; border-style: dashed; }
+.row.late .left b { color: var(--muted); font-weight: 500; }

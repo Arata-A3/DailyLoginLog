@@ -138,8 +138,8 @@ async function getState(env) {
   const src = await findSources(env, false);
   const games = (await queryAll(env, src.games, {})).map(toGame).filter((g) => g.name);
   games.sort((a, b) => a.order - b.order);
-  // 締め切りの期間は長くても 24 時間なので、それより少し前からの記録を返す
-  const since = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
+  // 締め切りの期間は長くても 24 時間なので、前の期間の分まで入るよう 2 日より少し前からの記録を返す
+  const since = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
   const logs = await queryAll(env, src.log, { filter: { property: '時刻', date: { on_or_after: since } } });
   const checks = logs.map((pg) => ({
     pageId: pg.id,

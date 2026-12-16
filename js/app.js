@@ -75,14 +75,16 @@
     return out;
   }
   // 同期: queue は Notion へまだ送っていない操作、checkPages はゲームごとの今の期間の記録のページ
+  // prevPages は、ゲームごとの前の期間の記録のページ
   // sent と gone は、送ったばかり・消したばかりの記録のページ（Notion の読み出しに出てくるまでの遅れの分）
   function defaultSync() {
-    return { enabled: false, key: '', queue: [], checkPages: {}, lastPull: 0, sent: {}, gone: {} };
+    return { enabled: false, key: '', queue: [], checkPages: {}, prevPages: {}, lastPull: 0, sent: {}, gone: {} };
   }
   function defaultState() {
     return {
       games: initialGames(),
       checks: {},
+      prev: {}, // 前の期間のチェック（締め切りのあとで付けた分など）
       log: [],
       notified: {},
       settings: { tab: 'must', notify: false, before: 30, notifyCats: ['must', 'semi'] },
@@ -100,6 +102,7 @@
         state: {
           games: Array.isArray(s.games) ? s.games : d.games,
           checks: s.checks || {},
+          prev: s.prev || {},
           log: Array.isArray(s.log) ? s.log : [],
           notified: s.notified || {},
           settings: Object.assign(d.settings, s.settings || {}),
@@ -140,6 +143,13 @@
     return { start: start.getTime(), end: end.getTime(), day };
   }
   const isChecked = (game, now) => (state.checks[game.id] || 0) >= periodOf(game, now).start;
+  // 前の期間（締め切りを過ぎたばかりの期間）
+  const prevPeriodOf = (game, now) => periodOf(game, periodOf(game, now).start - 1);
+  const inPeriod = (t, p) => t >= p.start && t < p.end;
+  function prevDone(game, now) {
+    const pp = prevPeriodOf(game, now);
+    return inPeriod(state.checks[game.id] || 0, pp) || inPeriod(state.prev[game.id] || 0, pp);
+  }
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const hm = (ts) => { const d = new Date(ts); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function deadlineLabel(min) {
@@ -151,6 +161,18 @@
     const h = Math.floor(total / 60), m = total % 60;
     if (!h) return `あと${m}分`;
     return m ? `あと${h}時間${m}分` : `あと${h}時間`;
+  }
+
+  // 前の版から上げたとき: 前の期間のチェックを記録から拾う
+  if (!loaded.fresh && !('prev' in (JSON.parse(localStorage.getItem(STORE_KEY) || '{}')))) {
+    const now = Date.now();
+    state.games.forEach((g) => {
+      const pp = prevPeriodOf(g, now);
+      state.log.forEach((e) => {
+        const t = Date.parse(e.time);
+        if (e.gameId === g.id && inPeriod(t, pp)) state.prev[g.id] = Math.max(state.prev[g.id] || 0, t);
+      });
+    });
   }
 
   // ---- まとめ（階層） ----
@@ -181,6 +203,14 @@
       syncUncheck(id);
     } else {
       const t = at && at >= p.start ? at : now;
+      // 前の期間のチェックが残っていたら、前の期間の分として移す
+      if (prev && prev < p.start) {
+        state.prev[id] = prev;
+        if (state.sync.checkPages[id]) {
+          state.sync.prevPages[id] = (state.sync.prevPages[id] || []).concat(state.sync.checkPages[id]);
+          delete state.sync.checkPages[id];
+        }
+      }
       state.checks[id] = t;
       state.log.push({ date: ymd(p.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(t).toISOString() });
       const limit = now - LOG_KEEP_DAYS * DAY_MIN * 60000;
@@ -193,6 +223,42 @@
       toast(`「${fullName(game)}」を${was ? '外しました' : '済みにしました'}`, 5000, {
         label: '元に戻す',
         fn: () => { if (isChecked(game, Date.now()) !== was) toggle(id, was ? prev : 0, true); },
+      });
+    }
+  }
+
+  // 締め切りを過ぎた前の期間の分を、締め切りの 1 分前のチェックとして付ける・外す
+  function lateToggle(id, quiet) {
+    const game = byId(id);
+    if (!game || game.group) return;
+    const now = Date.now();
+    const pp = prevPeriodOf(game, now);
+    const was = prevDone(game, now);
+    if (was) {
+      delete state.prev[id];
+      if (inPeriod(state.checks[id] || 0, pp)) {
+        // 締め切りを過ぎてまだ読み直していないときは、今のチェックの記録が前の期間の分
+        delete state.checks[id];
+        if (state.sync.checkPages[id]) {
+          state.sync.prevPages[id] = (state.sync.prevPages[id] || []).concat(state.sync.checkPages[id]);
+          delete state.sync.checkPages[id];
+        }
+      }
+      state.log = state.log.filter((e) => !(e.gameId === id && e.date === ymd(pp.day)));
+      syncUncheck(id, true);
+    } else {
+      const t = pp.end - 60000;
+      state.prev[id] = t;
+      state.log.push({ date: ymd(pp.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(t).toISOString() });
+      syncCheck(game, ymd(pp.day), t, true);
+    }
+    save();
+    render();
+    if (!quiet) {
+      const day = `${pp.day.getMonth() + 1}月${pp.day.getDate()}日`;
+      toast(`「${fullName(game)}」の${day}の分を${was ? '外しました' : '済みにしました'}`, 5000, {
+        label: '元に戻す',
+        fn: () => { if (prevDone(game, Date.now()) !== was) lateToggle(id, true); },
       });
     }
   }
@@ -276,6 +342,21 @@
     return { count: items.length, html: items.map((it) => (it.g.group ? groupHtml(it.g, now, opts) : rowHtml(it.g, now, opts))).join('') };
   }
 
+  // 締め切りを過ぎた前の期間で、まだのもの（締め切りの新しい順）
+  function lateHtml(cat, now) {
+    const list = state.games
+      .filter((g) => !g.group && effCat(g) === cat && !prevDone(g, now))
+      .map((g) => ({ g, pp: prevPeriodOf(g, now) }))
+      .sort((x, y) => (y.pp.end - x.pp.end) || (x.g.order - y.g.order));
+    if (!list.length) return '';
+    const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
+      <span class="box">${icon('check')}</span>
+      <span class="main"><span class="name">${esc(fullName(g))}</span></span>
+      <span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
+    const open = !state.settings.closed.includes('late');
+    return `<details class="group late-group ${catOf(cat).cls}" id="grp-late"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>締め切りを過ぎたもの<span class="count">${list.length}</span><span class="late-note">押すと前の日の分が済みになります</span></summary><div class="rows">${rows}</div></details>`;
+  }
+
   // 区分の中を全部（編集のとき・クリア済み）
   function allHtml(cat, now) {
     const tops = topsOf(cat);
@@ -328,6 +409,7 @@
       }
     } else {
       const total = daily.filter((g) => effCat(g) === tab).length;
+      const late = lateHtml(tab, now);
       const todo = todoHtml(tab, now, {});
       html = `<div class="rows">${todo.html}</div>`;
       if (!total && !topsOf(tab).length) html = '<p class="empty">ありません。長押しや右上の編集から、ほかの区分のゲームを移せます。</p>';
@@ -339,12 +421,17 @@
           html += `<div class="next-head ${next.cls}"><span class="bar"></span>${esc(next.label)}がまだ ${left(next.id)}件</div><div class="rows">${todoHtml(next.id, now, {}).html}</div>`;
         }
       }
+      html = late + html;
     }
     $('list').innerHTML = html;
-    const det = $('grp-done');
-    if (det) det.addEventListener('toggle', () => {
-      state.settings.closed = det.open ? [] : ['done'];
-      save();
+    [['grp-done', 'done'], ['grp-late', 'late']].forEach(([elId, key]) => {
+      const det = $(elId);
+      if (det) det.addEventListener('toggle', () => {
+        const c = state.settings.closed.filter((x) => x !== key);
+        if (!det.open) c.push(key);
+        state.settings.closed = c;
+        save();
+      });
     });
   }
 
@@ -369,6 +456,7 @@
     if (!row) return;
     const id = row.dataset.id;
     if (!editing && row.classList.contains('group-row')) { fold(id); return; }
+    if (!editing && row.dataset.late) { lateToggle(id); return; }
     if (!editing) { toggle(id); return; }
     const act = e.target.closest('[data-act]');
     if (!act) return;
@@ -640,7 +728,7 @@
   $('s-test').addEventListener('click', () => notify('デイリーログ', 'お知らせはこのように出ます。'));
 
   $('s-export').addEventListener('click', () => {
-    const data = { app: 'DailyLoginLog', exportedAt: new Date().toISOString(), games: state.games, checks: state.checks, log: state.log, settings: state.settings };
+    const data = { app: 'DailyLoginLog', exportedAt: new Date().toISOString(), games: state.games, checks: state.checks, prev: state.prev, log: state.log, settings: state.settings };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -663,6 +751,7 @@
       if (!confirm('今のゲームの一覧とチェックを、読み込んだ内容で置き換えますか？')) return;
       state.games = data.games;
       state.checks = data.checks || {};
+      state.prev = data.prev || {};
       state.log = Array.isArray(data.log) ? data.log : [];
       if (data.settings) Object.assign(state.settings, data.settings);
       save();
@@ -713,20 +802,22 @@
     flush();
   }
 
-  function syncCheck(game, date, now) {
+  // late は前の期間の分
+  function syncCheck(game, date, now, late) {
     if (!state.sync.enabled) return;
-    enqueue({ t: 'check', ref: newId(), gameId: game.id, name: fullName(game), cat: effCat(game), date, time: new Date(now).toISOString() });
+    enqueue({ t: 'check', ref: newId(), gameId: game.id, name: fullName(game), cat: effCat(game), date, time: new Date(now).toISOString(), ...(late ? { late: true } : {}) });
   }
-  function syncUncheck(gameId) {
+  function syncUncheck(gameId, late) {
     if (!state.sync.enabled) return;
+    const pagesOf = late ? state.sync.prevPages : state.sync.checkPages;
     const q = state.sync.queue;
-    const pending = q.filter((op) => op.t === 'check' && op.gameId === gameId);
+    const pending = q.filter((op) => op.t === 'check' && op.gameId === gameId && !op.late === !late);
     if (pending.length) state.sync.queue = q.filter((op) => !pending.includes(op));
-    (state.sync.checkPages[gameId] || []).forEach((pageId) => {
+    (pagesOf[gameId] || []).forEach((pageId) => {
       state.sync.queue.push({ t: 'uncheck', pageId });
       delete state.sync.sent[pageId];
     });
-    delete state.sync.checkPages[gameId];
+    delete pagesOf[gameId];
     save();
     flush();
   }
@@ -749,7 +840,7 @@
   function remapGame(oldId, newIdv) {
     const g = state.games.find((x) => x.id === oldId);
     if (g) g.id = newIdv;
-    for (const m of [state.checks, state.sync.checkPages, state.notified]) {
+    for (const m of [state.checks, state.prev, state.sync.checkPages, state.sync.prevPages, state.notified]) {
       if (oldId in m) { m[newIdv] = m[oldId]; delete m[oldId]; }
     }
     state.log.forEach((e) => { if (e.gameId === oldId) e.gameId = newIdv; });
@@ -764,9 +855,11 @@
     if (op.t === 'check') {
       const r = await api('POST', '/api/checks', op);
       // 送っている間に外していたら、記録も消す
-      const still = state.checks[op.gameId] && state.checks[op.gameId] >= Date.parse(op.time) - 1000;
+      const have = op.late ? state.prev[op.gameId] : state.checks[op.gameId];
+      const still = have && have >= Date.parse(op.time) - 1000;
       if (still) {
-        (state.sync.checkPages[op.gameId] = state.sync.checkPages[op.gameId] || []).push(r.pageId);
+        const pagesOf = op.late ? state.sync.prevPages : state.sync.checkPages;
+        (pagesOf[op.gameId] = pagesOf[op.gameId] || []).push(r.pageId);
         state.sync.sent[r.pageId] = { gameId: op.gameId, time: Date.parse(op.time), at: Date.now() };
       } else state.sync.queue.push({ t: 'uncheck', pageId: r.pageId });
     } else if (op.t === 'uncheck') {
@@ -823,17 +916,22 @@
       if (!listed.has(pageId)) all.push({ pageId, gameId: s.gameId, time: new Date(s.time).toISOString() });
     });
     state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null }));
-    const checks = {};
-    const pages = {};
+    const checks = {}, pages = {}, prev = {}, prevPages = {};
     state.games.forEach((g) => {
       const start = periodOf(g, now).start;
-      all.filter((c) => c.gameId === g.id && Date.parse(c.time) >= start).forEach((c) => {
-        checks[g.id] = Math.max(checks[g.id] || 0, Date.parse(c.time));
-        (pages[g.id] = pages[g.id] || []).push(c.pageId);
+      const pp = prevPeriodOf(g, now);
+      all.filter((c) => c.gameId === g.id).forEach((c) => {
+        const t = Date.parse(c.time);
+        const [m, pm] = t >= start ? [checks, pages] : inPeriod(t, pp) ? [prev, prevPages] : [];
+        if (!m) return;
+        m[g.id] = Math.max(m[g.id] || 0, t);
+        (pm[g.id] = pm[g.id] || []).push(c.pageId);
       });
     });
     state.checks = checks;
+    state.prev = prev;
     state.sync.checkPages = pages;
+    state.sync.prevPages = prevPages;
     state.sync.lastPull = now;
     save();
     render();
@@ -871,10 +969,11 @@
       r.games.forEach((g) => { remapGame(g.localId, g.id); const x = state.games.find((y) => y.id === g.id); if (x) x.order = g.order; });
       save();
     }
-    Object.assign(state.sync, { enabled: true, key, queue: [], checkPages: {} });
+    Object.assign(state.sync, { enabled: true, key, queue: [], checkPages: {}, prevPages: {} });
     state.games.forEach((g) => { if (g.parent) syncGameUpdate(g, { parent: g.parent }); });
     const now = Date.now();
     state.games.forEach((g) => { if (isChecked(g, now)) syncCheck(g, ymd(periodOf(g, now).day), state.checks[g.id]); });
+    state.games.forEach((g) => { const pp = prevPeriodOf(g, now); if (inPeriod(state.prev[g.id] || 0, pp)) syncCheck(g, ymd(pp.day), state.prev[g.id], true); });
     save();
     await flush();
     return true;

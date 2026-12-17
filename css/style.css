@@ -116,14 +116,15 @@ main { padding: 8px 12px 24px; }
   transition: background .12s;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-button.row:hover { background: var(--panel2); }
+button.row { cursor: default; }
+button.row.group-row:hover { background: var(--panel2); }
 /* イメージカラー: 左の帯、枠、左から薄くなる背景、チェック欄 */
 .row[style*="--gc"] {
   border: 1.5px solid color-mix(in srgb, var(--gc) 75%, transparent);
   border-left: 5px solid var(--gc); padding-left: 6px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--gc) 32%, var(--panel)), color-mix(in srgb, var(--gc) 8%, var(--panel)) 75%);
 }
-button.row[style*="--gc"]:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--gc) 42%, var(--panel)), color-mix(in srgb, var(--gc) 16%, var(--panel)) 75%); }
+button.row.group-row[style*="--gc"]:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--gc) 42%, var(--panel)), color-mix(in srgb, var(--gc) 16%, var(--panel)) 75%); }
 .row[style*="--gc"] .box { border-color: var(--gc); }
 .row.checked[style*="--gc"] .box { background: var(--gc); border-color: var(--gc); }
 .row.checked[style*="--gc"] .box .ic { color: #fff; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .7)); }
@@ -135,7 +136,11 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 4px; }
 .row .box {
   width: 22px; height: 22px; flex: none; border-radius: 7px;
   border: 2px solid var(--c); display: grid; place-items: center; color: #fff;
+  position: relative; cursor: pointer; transition: box-shadow .12s;
 }
+/* 押せる範囲を見た目より少し広げる */
+.row .box::after { content: ''; position: absolute; inset: -11px; }
+button.row:not(.group-row) .box:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent); }
 .row.checked .box { background: var(--ok); border-color: var(--ok); }
 .row .box .ic { width: 16px; height: 16px; opacity: 0; }
 .row.checked .box .ic { opacity: 1; }

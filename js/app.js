@@ -341,7 +341,7 @@
       <span class="main"><span class="name">${esc(fullName(g))}</span></span>
       <span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
     const open = !state.settings.closed.includes('late');
-    return `<details class="group late-group ${catOf(cat).cls}" id="grp-late"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>締め切りを過ぎたもの<span class="count">${list.length}</span><span class="late-note">押すと前の日の分が済みになります</span></summary><div class="rows">${rows}</div></details>`;
+    return `<details class="group late-group ${catOf(cat).cls}" id="grp-late"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>締め切りを過ぎたもの<span class="count">${list.length}</span><span class="late-note">チェックすると前の日の分が済みになります</span></summary><div class="rows">${rows}</div></details>`;
   }
 
   // 区分の中を全部（編集のとき・クリア済み）
@@ -443,6 +443,8 @@
     if (!row) return;
     const id = row.dataset.id;
     if (!editing && row.classList.contains('group-row')) { fold(id); return; }
+    // チェックはチェック欄を押したときだけ（キーボードの Enter・Space は行のままでよい）
+    if (!editing && !e.target.closest('.box') && e.detail !== 0) return;
     if (!editing && row.dataset.late) { lateToggle(id); return; }
     if (!editing) { toggle(id); return; }
     const act = e.target.closest('[data-act]');

@@ -369,7 +369,18 @@
     || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
   const safeLink = (u) => (u && !/^\s*(javascript|data|vbscript):/i.test(u) ? u.trim() : null);
   const linkOf = (g) => safeLink(isMobile() ? (g.linkSp || g.linkPc) : (g.linkPc || g.linkSp));
-  function openLink(url) {
+  // ストアのページの URL を、ゲームを起動するリンクに直す
+  function launchUrl(url) {
+    const play = /^https?:\/\/play\.google\.com\/store\/apps\/details\?(?:.*&)?id=([\w.]+)/i.exec(url);
+    if (play && /Android/i.test(navigator.userAgent)) {
+      return `intent://launch?id=${play[1]}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+    }
+    const steam = /^https?:\/\/store\.steampowered\.com\/app\/(\d+)/i.exec(url);
+    if (steam && !isMobile()) return `steam://rungameid/${steam[1]}`;
+    return url;
+  }
+  function openLink(raw) {
+    const url = launchUrl(raw);
     if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener');
     else location.href = url; // ゲームを起動するリンク（steam:// など）
   }

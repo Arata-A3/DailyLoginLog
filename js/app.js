@@ -412,7 +412,10 @@
         <span class="main"><span class="name">${icon('layers')}${esc(group.name)}</span><span class="count">${n}/${kids.length}</span>${tag}</span>${left}<span class="fold">${icon('chev')}</span></button>`;
       if (!open) return `<div class="tree ${cat.cls}">${head}</div>`;
     }
-    const sorted = editing ? kids : kids.slice().sort((a, b) => periodOf(a, now).end - periodOf(b, now).end);
+    // 今日済みでは、中のゲームも済んだものだけを済ませた新しい順に
+    const sorted = editing ? kids : opts.doneOnly
+      ? kids.filter((g) => looksDone(g, now)).sort((a, b) => (state.checks[b.id] || 0) - (state.checks[a.id] || 0))
+      : kids.slice().sort((a, b) => periodOf(a, now).end - periodOf(b, now).end);
     const rows = sorted.length
       ? sorted.map((g, i) => rowHtml(g, now, { child: true, first: i === 0, last: i === sorted.length - 1 })).join('')
       : `<p class="empty">${editing ? '中のゲームがありません。＋から足せます' : '中のゲームがありません'}</p>`;
@@ -503,8 +506,18 @@
         if (done.length) html += `<div class="next-head cat-today"><span class="bar"></span>済み ${done.length}件</div><div class="rows">${rows(done)}</div>`;
       }
     } else if (tab === 'today') {
-      const list = daily.filter((g) => looksDone(g, now)).sort((x, y) => (state.checks[y.id] || 0) - (state.checks[x.id] || 0));
-      html = `<div class="rows">${list.length ? list.map((g) => rowHtml(g, now, { showTag: true, full: true })).join('') : '<p class="empty">まだありません</p>'}</div>`;
+      // 1 つのゲームと、済んだものがあるまとめを、済ませた新しい順に
+      const at = (g) => state.checks[g.id] || 0;
+      const items = [];
+      state.games.filter((g) => !groupOf(g) && effCat(g) !== 'done').forEach((g) => {
+        if (g.group) {
+          const done = dailyKidsOf(g.id).filter((k) => looksDone(k, now));
+          if (done.length) items.push({ g, t: Math.max(...done.map(at)) });
+        } else if (isDaily(g) && looksDone(g, now)) items.push({ g, t: at(g) });
+      });
+      items.sort((x, y) => y.t - x.t);
+      const opts = { showTag: true, doneOnly: true };
+      html = `<div class="rows">${items.length ? items.map((it) => (it.g.group ? groupHtml(it.g, now, opts) : rowHtml(it.g, now, opts))).join('') : '<p class="empty">まだありません</p>'}</div>`;
       const cleared = topsOf('done');
       if (cleared.length) {
         const open = !state.settings.closed.includes('done');

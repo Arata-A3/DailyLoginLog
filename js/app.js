@@ -422,7 +422,7 @@
     const list = state.games
       .filter((g) => !g.group && isDaily(g) && effCat(g) === cat && !prevDone(g, now))
       .map((g) => ({ g, pp: prevPeriodOf(g, now) }))
-      .sort((x, y) => (y.pp.end - x.pp.end) || (x.g.order - y.g.order));
+      .sort((x, y) => (x.pp.end - y.pp.end) || (x.g.order - y.g.order));
     if (!list.length) return '';
     const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
       <span class="box">${icon('check')}</span>

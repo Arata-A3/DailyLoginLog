@@ -51,10 +51,6 @@ https://arata-a3.github.io/DailyLoginLog/
 - 置き直し: `cd worker && npm install && npx wrangler deploy`。secret の入れ直しは `tr -d '\r\n' < .secrets/notion-token.txt | npx wrangler secret put NOTION_TOKEN`。
 - Notion の API は `2025-09-03` 版（データベースの中の data source に読み書きする形）。
 
-### これから
-
-- 閉じていても届く通知（Worker の定期実行と Web Push）。
-
 ## ファイル
 
 | ファイル | 内容 |

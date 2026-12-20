@@ -312,3 +312,16 @@ button.row.group-row { cursor: pointer; }
 .st-cell { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
 .st-cell.done { background: var(--gc, var(--c)); }
 .st-cell.cur { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted) 60%, transparent); background: none; }
+
+/* 機種 */
+.row .dev { flex: none; width: 6.4em; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.row .dev.none { border-color: transparent; }
+.row .dev .ic { width: 13px; height: 13px; flex: none; }
+.row .left { min-width: 11.2em; }
+/* 狭い画面では機種を絵だけにする */
+@media (max-width: 480px) { .row .dev { width: 3.4em; } .row .dev span { display: none; } }
+.open-btn.none { visibility: hidden; }
+.dev-picks { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.dev-pick { display: inline-flex; align-items: center; gap: 4px; }
+.dev-pick .ic { width: 15px; height: 15px; }
+.dev-pick[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }

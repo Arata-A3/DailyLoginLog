@@ -10,12 +10,15 @@ const ORIGINS = ['https://arata-a3.github.io', 'http://127.0.0.1:8765', 'http://
 let cache = null; // { games: dataSourceId, log: dataSourceId }
 const KINDS = { daily: '毎日', weekly: '毎週', monthly: '毎月', event: '期間限定' };
 const KIND_IDS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v, k]));
-// あとから足した列（まとめの親子、イメージカラー、くり返し、リンク）
+const DEVS = { sp: 'スマホ', pc: 'PC', web: 'ブラウザ', cs: 'ゲーム機' };
+const DEV_IDS = Object.fromEntries(Object.entries(DEVS).map(([k, v]) => [v, k]));
+// あとから足した列（まとめの親子、イメージカラー、くり返し、リンク、機種）
 const EXTRA_GAME_PROPS = {
   親: { rich_text: {} }, まとめ: { checkbox: {} }, 色: { rich_text: {} },
   くり返し: { select: { options: Object.values(KINDS).map((name) => ({ name })) } },
   曜日: { number: { format: 'number' } }, 日: { number: { format: 'number' } }, 終わりの日: { date: {} }, '1回だけ': { checkbox: {} },
   'リンク スマホ': { url: {} }, 'リンク PC': { url: {} },
+  機種: { multi_select: { options: Object.values(DEVS).map((name) => ({ name })) } },
 };
 // 週・月の記録を探す長さ（日）
 const LONG_DAYS = 33;
@@ -135,6 +138,7 @@ function toGame(page) {
     once: !!(p['1回だけ'] && p['1回だけ'].checkbox),
     linkSp: (p['リンク スマホ'] && p['リンク スマホ'].url) || null,
     linkPc: (p['リンク PC'] && p['リンク PC'].url) || null,
+    dev: ((p['機種'] && p['機種'].multi_select) || []).map((o) => DEV_IDS[o.name]).filter(Boolean),
   };
 }
 const num = (p) => (p && Number.isFinite(p.number) ? p.number : null);
@@ -155,6 +159,7 @@ function gameProps(g) {
   if (g.once !== undefined) props['1回だけ'] = { checkbox: !!g.once };
   if (g.linkSp !== undefined) props['リンク スマホ'] = { url: g.linkSp ? String(g.linkSp).slice(0, 2000) : null };
   if (g.linkPc !== undefined) props['リンク PC'] = { url: g.linkPc ? String(g.linkPc).slice(0, 2000) : null };
+  if (g.dev !== undefined) props['機種'] = { multi_select: (Array.isArray(g.dev) ? g.dev : []).filter((d) => DEVS[d]).map((d) => ({ name: DEVS[d] })) };
   return props;
 }
 

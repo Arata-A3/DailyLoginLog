@@ -59,7 +59,14 @@
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
     open: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/>',
     chart: '<path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-8"/>',
+    sp: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+    pc: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    web: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    cs: '<path d="M6 11h4M8 9v4"/><path d="M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59l-.9 7.92A3 3 0 0 0 4.79 20c1 0 1.9-.6 2.3-1.5L8 16h8l.9 2.5c.4.9 1.3 1.5 2.3 1.5a3 3 0 0 0 2.99-3.49l-.9-7.92A4 4 0 0 0 17.32 5z"/>',
   };
+  // 機種（いくつでも付けられる）
+  const DEVS = [{ id: 'sp', label: 'スマホ' }, { id: 'pc', label: 'PC' }, { id: 'web', label: 'ブラウザ' }, { id: 'cs', label: 'ゲーム機' }];
+  const devsOf = (g) => DEVS.filter((d) => (g.dev || []).includes(d.id));
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
   const fillIcons = (root) => root.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icon(el.dataset.icon); });
 
@@ -340,12 +347,26 @@
       ? `<span class="left"><b>済み</b> ${checkedLabel(state.checks[game.id], now)}</span>`
       : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${whenLabel(game)}まで</span>`;
     const kind = opts.showKind ? kindTag(game) : '';
-    const url = linkOf(game);
-    const open = url ? `<span class="open-btn" data-open="${esc(game.id)}" title="${esc(name)}を開く">${icon('open')}</span>` : '';
     return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}"${gcAttr(game)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(name)}</span>${kind}${tag}</span>
-      ${left}${open}</button>`;
+      ${devHtml(game)}${left}${openHtml(game, name)}</button>`;
+  }
+
+  // 機種の札。位置がそろうよう、どれかのゲームに機種があれば札の無い行にも同じ幅の場所を取る
+  function devHtml(game) {
+    if (!state.games.some((g) => g.dev && g.dev.length)) return '';
+    const ds = devsOf(game);
+    if (!ds.length) return '<span class="dev none"></span>';
+    const label = ds.map((d) => d.label).join('・');
+    const text = ds.length === 1 ? `<span>${esc(ds[0].label)}</span>` : '';
+    return `<span class="dev" title="${esc(label)}" aria-label="${esc(label)}">${ds.map((d) => icon(d.id)).join('')}${text}</span>`;
+  }
+  // 開くボタン。どれかの行にあれば、無い行にも同じ幅の場所を取る
+  function openHtml(game, name) {
+    const url = linkOf(game);
+    if (url) return `<span class="open-btn" data-open="${esc(game.id)}" title="${esc(name)}を開く">${icon('open')}</span>`;
+    return state.games.some((g) => !g.group && linkOf(g)) ? '<span class="open-btn none"></span>' : '';
   }
 
   // 毎日のほかは、くり返しの札を付ける
@@ -446,7 +467,7 @@
     const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}${prevDone(g, now) ? ' checked' : ''}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(fullName(g))}</span></span>
-      <span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
+      ${devHtml(g)}<span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
     const open = !state.settings.closed.includes('late');
     return `<details class="group late-group ${catOf(cat).cls}" id="grp-late"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>締め切りを過ぎたもの<span class="count">${list.length}</span><span class="late-note">チェックすると前の日の分が済みになります</span></summary><div class="rows">${rows}</div></details>`;
   }
@@ -773,6 +794,9 @@
     $('g-until').value = (g && g.until) || '';
     $('g-once-1').checked = !!(g && g.once);
     $('g-once-0').checked = !(g && g.once);
+    $('g-dev-box').hidden = editingGroup;
+    const devs = (g && g.dev) || [];
+    $('g-dev').innerHTML = DEVS.map((d) => `<button type="button" class="btn small dev-pick" data-dev="${d.id}" aria-pressed="${devs.includes(d.id)}">${icon(d.id)}${esc(d.label)}</button>`).join('');
     $('g-link-sp').value = (g && g.linkSp) || '';
     $('g-link-pc').value = (g && g.linkPc) || '';
     syncColorField();
@@ -781,6 +805,10 @@
     dlgGame.showModal();
     if (!g) $('g-name').focus();
   }
+  $('g-dev').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dev]');
+    if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  });
   $('g-cancel').addEventListener('click', () => dlgGame.close());
   $('form-game').addEventListener('submit', (e) => {
     const name = $('g-name').value.trim();
@@ -800,6 +828,7 @@
       once: kind === 'event' && $('g-once-1').checked,
       linkSp: editingGroup ? null : safeLink($('g-link-sp').value) || null,
       linkPc: editingGroup ? null : safeLink($('g-link-pc').value) || null,
+      dev: editingGroup ? [] : [...$('g-dev').querySelectorAll('[aria-pressed="true"]')].map((b) => b.dataset.dev),
     };
     if (kind === 'monthly' && !(rep.mday >= 1 && rep.mday <= 31)) { e.preventDefault(); updateHint(); return; }
     if (kind === 'event') {
@@ -1031,6 +1060,7 @@
     once: !!g.once,
     linkSp: g.linkSp || null,
     linkPc: g.linkPc || null,
+    dev: Array.isArray(g.dev) ? g.dev : [],
   });
 
   // 終わった期間限定のイベントを、記録ごと消す

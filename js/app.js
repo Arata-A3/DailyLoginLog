@@ -235,8 +235,19 @@
   const nextOrder = () => Math.max(0, ...state.games.map((x) => x.order || 0)) + 1;
 
   // ---- チェック ----
-  // at を渡すと、その時刻のチェックとして付け直す（取り消しで外したものを戻すとき）
-  function toggle(id, at, quiet) {
+  // 付け外ししたゲームは、しばらく元の場所に残してから移す（スクロール中の誤タップに気づけるように）
+  const STAY_MS = 5000;
+  const stay = new Map(); // キー → { was: 付け外しする前に済みだったか, timer }
+  function hold(key, was) {
+    const s0 = stay.get(key);
+    if (s0) clearTimeout(s0.timer);
+    const timer = setTimeout(() => { stay.delete(key); render(); }, STAY_MS);
+    stay.set(key, { was: s0 ? s0.was : was, timer });
+  }
+  // 一覧のどこに出すか（残しているものは付け外しする前の場所）
+  const looksDone = (g, now) => (stay.has(g.id) ? stay.get(g.id).was : isChecked(g, now));
+  const looksLateDone = (g, now) => (stay.has(`late:${g.id}`) ? stay.get(`late:${g.id}`).was : prevDone(g, now));
+  function toggle(id) {
     const game = byId(id);
     if (!game || game.group) return;
     const now = Date.now();
@@ -248,7 +259,7 @@
       state.log = state.log.filter((e) => !(e.gameId === id && e.date === ymd(p.day)));
       syncUncheck(id);
     } else {
-      const t = at && at >= p.start ? at : now;
+      const t = now;
       // 前の期間のチェックが残っていたら、前の期間の分として移す
       if (prev && prev < p.start) {
         state.prev[id] = prev;
@@ -263,18 +274,13 @@
       state.log = state.log.filter((e) => Date.parse(e.time) >= limit);
       syncCheck(game, ymd(p.day), t);
     }
+    hold(id, was);
     save();
     render();
-    if (!quiet) {
-      toast(`「${fullName(game)}」を${was ? '外しました' : '済みにしました'}`, 5000, {
-        label: '元に戻す',
-        fn: () => { if (isChecked(game, Date.now()) !== was) toggle(id, was ? prev : 0, true); },
-      });
-    }
   }
 
   // 締め切りを過ぎた前の期間の分を、締め切りの 1 分前のチェックとして付ける・外す
-  function lateToggle(id, quiet) {
+  function lateToggle(id) {
     const game = byId(id);
     if (!game || game.group) return;
     const now = Date.now();
@@ -298,15 +304,9 @@
       state.log.push({ date: ymd(pp.day), gameId: id, name: fullName(game), cat: catOf(effCat(game)).label, time: new Date(t).toISOString() });
       syncCheck(game, ymd(pp.day), t, true);
     }
+    hold(`late:${id}`, was);
     save();
     render();
-    if (!quiet) {
-      const day = `${pp.day.getMonth() + 1}月${pp.day.getDate()}日`;
-      toast(`「${fullName(game)}」の${day}の分を${was ? '外しました' : '済みにしました'}`, 5000, {
-        label: '元に戻す',
-        fn: () => { if (prevDone(game, Date.now()) !== was) lateToggle(id, true); },
-      });
-    }
   }
 
   // ---- 表示 ----
@@ -425,8 +425,9 @@
     topsOf(cat).forEach((g, i) => {
       if (g.group) {
         const todo = dailyKidsOf(g.id).filter((k) => !isChecked(k, now));
-        if (todo.length) items.push({ g, i, end: Math.min(...todo.map((k) => periodOf(k, now).end)) });
-      } else if (isDaily(g) && !isChecked(g, now)) items.push({ g, i, end: periodOf(g, now).end });
+        const shown = dailyKidsOf(g.id).filter((k) => !looksDone(k, now));
+        if (shown.length) items.push({ g, i, end: Math.min(...(todo.length ? todo : shown).map((k) => periodOf(k, now).end)) });
+      } else if (isDaily(g) && !looksDone(g, now)) items.push({ g, i, end: periodOf(g, now).end });
     });
     items.sort((x, y) => (x.end - y.end) || (x.i - y.i));
     return { count: items.length, html: items.map((it) => (it.g.group ? groupHtml(it.g, now, opts) : rowHtml(it.g, now, opts))).join('') };
@@ -435,11 +436,11 @@
   // 締め切りを過ぎた前の期間で、まだのもの（締め切りの新しい順）
   function lateHtml(cat, now) {
     const list = state.games
-      .filter((g) => !g.group && isDaily(g) && effCat(g) === cat && !prevDone(g, now))
+      .filter((g) => !g.group && isDaily(g) && effCat(g) === cat && !looksLateDone(g, now))
       .map((g) => ({ g, pp: prevPeriodOf(g, now) }))
       .sort((x, y) => (x.pp.end - y.pp.end) || (x.g.order - y.g.order));
     if (!list.length) return '';
-    const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
+    const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}${prevDone(g, now) ? ' checked' : ''}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(fullName(g))}</span></span>
       <span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
@@ -470,7 +471,7 @@
     // 毎週・毎月・期間限定のもの
     const longs = state.games.filter((g) => !g.group && !isDaily(g) && effCat(g) !== 'done' && !isOver(g, now));
     const doneToday = daily.filter((g) => isChecked(g, now));
-    const left = (cat) => daily.filter((g) => effCat(g) === cat && !isChecked(g, now)).length;
+    const left = (cat) => daily.filter((g) => effCat(g) === cat && !looksDone(g, now)).length;
     $('tabs').hidden = editing;
     $('tabs').innerHTML = TABS.map((t) => {
       let count;
@@ -493,8 +494,8 @@
       }).join('');
     } else if (tab === 'long') {
       const byEnd = (x, y) => (periodOf(x, now).end - periodOf(y, now).end) || (x.order - y.order);
-      const todo = longs.filter((g) => !isChecked(g, now)).sort(byEnd);
-      const done = longs.filter((g) => isChecked(g, now)).sort(byEnd);
+      const todo = longs.filter((g) => !looksDone(g, now)).sort(byEnd);
+      const done = longs.filter((g) => looksDone(g, now)).sort(byEnd);
       const rows = (list) => list.map((g) => rowHtml(g, now, { showTag: true, full: true, showKind: true })).join('');
       if (!longs.length) html = '<p class="empty">ありません。編集でくり返しを毎週・毎月・期間限定にすると、ここに出ます。</p>';
       else {
@@ -502,7 +503,7 @@
         if (done.length) html += `<div class="next-head cat-today"><span class="bar"></span>済み ${done.length}件</div><div class="rows">${rows(done)}</div>`;
       }
     } else if (tab === 'today') {
-      const list = doneToday.slice().sort((x, y) => state.checks[y.id] - state.checks[x.id]);
+      const list = daily.filter((g) => looksDone(g, now)).sort((x, y) => (state.checks[y.id] || 0) - (state.checks[x.id] || 0));
       html = `<div class="rows">${list.length ? list.map((g) => rowHtml(g, now, { showTag: true, full: true })).join('') : '<p class="empty">まだありません</p>'}</div>`;
       const cleared = topsOf('done');
       if (cleared.length) {

@@ -12,13 +12,14 @@
 <meta property="og:title" content="デイリーログ">
 <meta property="og:description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="css/style.css?v=1.17">
+<link rel="stylesheet" href="css/style.css?v=1.18">
 </head>
 <body>
 <header class="top">
   <div class="top-row">
     <h1>デイリーログ</h1>
     <div class="top-actions">
+      <button type="button" class="icon-btn" id="btn-stats" aria-label="記録を見る"><span data-icon="chart"></span></button>
       <button type="button" class="icon-btn" id="btn-edit" aria-label="一覧を編集" aria-pressed="false"><span data-icon="edit"></span></button>
       <button type="button" class="icon-btn" id="btn-settings" aria-label="設定"><span data-icon="settings"></span></button>
     </div>
@@ -31,7 +32,7 @@
 
 <main id="list"></main>
 
-<footer class="foot"><span id="version">v1.17</span></footer>
+<footer class="foot"><span id="version">v1.18</span></footer>
 
 <dialog id="dlg-game" class="dlg">
   <form method="dialog" id="form-game">
@@ -51,12 +52,41 @@
         <input type="color" id="g-color" value="#888888" aria-label="色">
       </div>
     </div>
-    <div class="field" id="g-time-field">締め切り
+    <div id="g-kind-box">
+      <label class="field">くり返し
+        <select id="g-kind"><option value="daily">毎日</option><option value="weekly">毎週</option><option value="monthly">毎月</option><option value="event">期間限定</option></select>
+      </label>
+      <label class="field" id="g-wday-row" hidden>曜日
+        <select id="g-wday"><option value="1">月曜</option><option value="2">火曜</option><option value="3">水曜</option><option value="4">木曜</option><option value="5">金曜</option><option value="6">土曜</option><option value="0">日曜</option></select>
+      </label>
+      <label class="field" id="g-mday-row" hidden>日
+        <input type="number" id="g-mday" min="1" max="31" step="1" inputmode="numeric">
+      </label>
+      <label class="field" id="g-until-row" hidden>終わりの日
+        <input type="date" id="g-until">
+      </label>
+      <div class="field" id="g-once-row" hidden>チェック
+        <div class="cat-checks">
+          <label><input type="radio" name="g-once" id="g-once-0" value="0" checked>期間中は毎日</label>
+          <label><input type="radio" name="g-once" id="g-once-1" value="1">1回だけ</label>
+        </div>
+      </div>
+    </div>
+    <div class="field" id="g-time-field"><span id="g-time-label">締め切り</span>
       <div class="time-row">
         <input type="number" id="g-hour" min="0" max="47" step="1" required inputmode="numeric"> 時
         <select id="g-min"><option value="0">00</option><option value="15">15</option><option value="30">30</option><option value="45">45</option></select> 分
       </div>
       <p class="hint" id="g-hint"></p>
+    </div>
+    <div id="g-link-box">
+      <label class="field">スマホで開くリンク
+        <input type="text" id="g-link-sp" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://">
+      </label>
+      <label class="field">PC で開くリンク
+        <input type="text" id="g-link-pc" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://">
+      </label>
+      <p class="hint">片方だけ入れると、どちらの端末でもそれを開きます。</p>
     </div>
     <div class="dlg-actions">
       <button type="button" class="btn danger" id="g-delete"><span data-icon="trash"></span>削除</button>
@@ -130,6 +160,15 @@
   </section>
 </dialog>
 
+<dialog id="dlg-stats" class="dlg dlg-wide">
+  <div class="dlg-head">
+    <h2>記録</h2>
+    <button type="button" class="icon-btn" id="st-close" aria-label="閉じる"><span data-icon="close"></span></button>
+  </div>
+  <p class="hint" id="st-note"></p>
+  <div id="st-body" class="st-body"></div>
+</dialog>
+
 <dialog id="dlg-qr" class="dlg">
   <div class="dlg-head">
     <h2>ほかの端末をつなぐ</h2>
@@ -145,8 +184,8 @@
 
 <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 
-<script src="version-history.js?v=1.17"></script>
-<script src="js/qrcode.js?v=1.17"></script>
-<script src="js/app.js?v=1.17"></script>
+<script src="version-history.js?v=1.18"></script>
+<script src="js/qrcode.js?v=1.18"></script>
+<script src="js/app.js?v=1.18"></script>
 </body>
 </html>

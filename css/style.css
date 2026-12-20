@@ -44,6 +44,10 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
   font-size: 15px;
   line-height: 1.5;
+  word-break: auto-phrase;
+  line-break: strict;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
   padding-bottom: env(safe-area-inset-bottom);
 }
 button, input, select { font: inherit; color: inherit; }
@@ -75,7 +79,7 @@ h1 { font-size: 19px; margin: 0; letter-spacing: .02em; }
 .tabs { display: flex; gap: 3px; margin-top: 8px; background: var(--panel2); border-radius: 11px; padding: 3px; }
 .tabs[hidden] { display: none; }
 .tab {
-  flex: 1; min-width: 0; min-height: 44px; border: none; background: none; border-radius: 8px;
+  flex: 1 1 auto; min-width: 0; min-height: 44px; border: none; background: none; border-radius: 8px;
   color: var(--muted); font-size: 13px; line-height: 1.25; padding: 4px 2px; white-space: nowrap;
 }
 .tab small { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -275,3 +279,36 @@ button.row.group-row { cursor: pointer; }
 .late-group .late-note { font-weight: 400; font-size: 12px; margin-left: auto; }
 .row.late { opacity: .85; border-style: dashed; }
 .row.late .left b { color: var(--muted); font-weight: 500; }
+
+/* くり返しの札、リンクのボタン */
+.cat-long { --c: var(--accent); }
+.row .tag.kind { border-color: var(--line); color: var(--muted); }
+.row .open-btn {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin: -4px -6px -4px -2px;
+  border-radius: 8px; color: var(--muted); cursor: pointer;
+}
+.row .open-btn:hover { background: var(--panel2); color: var(--text); }
+.field input[type="number"], .field input[type="date"], #g-link-box input {
+  display: block; width: 100%; margin-top: 4px; padding: 9px 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 9px; color: var(--text); font-size: 15px;
+}
+.cat-checks input[type="radio"] { width: 18px; height: 18px; accent-color: var(--accent); }
+#g-kind-box[hidden], #g-link-box[hidden] { display: none; }
+
+/* 記録 */
+.dlg-wide { width: min(94vw, 560px); }
+.st-body { max-height: 70vh; overflow-y: auto; margin: 4px -6px 0; padding: 0 6px; }
+.st-rows { display: flex; flex-direction: column; gap: 6px; }
+.st-row { background: var(--panel2); border-radius: 10px; padding: 8px 10px; }
+.st-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.st-name { font-weight: 600; flex: 1 1 9em; min-width: 0; }
+.st-nums { display: flex; align-items: baseline; gap: 8px; margin-left: auto; }
+.st-row .tag { padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.st-num { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-num b { font-size: 15px; color: var(--text); margin-right: 1px; }
+.st-num.rate { min-width: 5.5em; text-align: right; color: var(--text); font-weight: 600; }
+.st-num small { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.st-strip { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; margin-top: 6px; }
+.st-cell { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.st-cell.done { background: var(--gc, var(--c)); }
+.st-cell.cur { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted) 60%, transparent); background: none; }

@@ -13,8 +13,18 @@
     { id: 'opt', label: '選択', cls: 'cat-opt' },
     { id: 'done', label: 'クリア済み', cls: 'cat-done' },
   ];
-  const TABS = [...CATS.filter((c) => c.id !== 'done'), { id: 'today', label: '今日済み', cls: 'cat-today' }];
+  const TABS = [...CATS.filter((c) => c.id !== 'done'), { id: 'long', label: '週・月・限定', cls: 'cat-long' }, { id: 'today', label: '今日済み', cls: 'cat-today' }];
   const catOf = (id) => CATS.find((c) => c.id === id) || CATS[2];
+  // くり返し: 毎日のほかに、毎週・毎月・期間限定（期間中は毎日、または 1 回だけ）
+  const KINDS = [
+    { id: 'daily', label: '毎日' },
+    { id: 'weekly', label: '毎週' },
+    { id: 'monthly', label: '毎月' },
+    { id: 'event', label: '期間限定' },
+  ];
+  const WDAYS = '日月火水木金土';
+  const kindOf = (g) => (KINDS.some((k) => k.id === g.kind) ? g.kind : 'daily');
+  const isDaily = (g) => kindOf(g) === 'daily';
 
   // 最初の一覧（例。README の「最初の一覧」）。締め切りは 0 時からの分。
   const INITIAL = [
@@ -47,6 +57,8 @@
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
+    open: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-8"/>',
   };
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
   const fillIcons = (root) => root.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icon(el.dataset.icon); });
@@ -118,7 +130,42 @@
 
   // ---- 締め切りの計算 ----
   // 締め切りは「その日の 0 時からの分」。29 時なら翌日 5 時。毎日その時刻にチェックが外れる。
+  // 毎週は曜日（wday）、毎月は日（mday）の 0 時から、期間限定は終わりの日（until）の 0 時からの分。
   function periodOf(game, now) {
+    const k = kindOf(game);
+    if (k === 'weekly') return weekPeriod(game, now);
+    if (k === 'monthly') return monthPeriod(game, now);
+    if (k === 'event' && game.once) return { start: 1, end: eventEnd(game), day: parseYmd(game.until) || new Date(0) };
+    return dailyPeriod(game, now);
+  }
+  const dayOf = (ts) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  function weekPeriod(game, now) {
+    const n = new Date(now);
+    const w = Number.isFinite(game.wday) ? ((game.wday % 7) + 7) % 7 : 1;
+    let end = new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() - w + 7) % 7), 0, game.deadline);
+    while (end.getTime() <= now) end = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 7, end.getHours(), end.getMinutes());
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 7, end.getHours(), end.getMinutes()).getTime();
+    return { start, end: end.getTime(), day: dayOf(start) };
+  }
+  function monthPeriod(game, now) {
+    const md = Math.min(Math.max(Math.round(game.mday) || 1, 1), 31);
+    // 月の日数より大きい日は、その月の最後の日
+    const endFor = (y, m) => new Date(y, m, Math.min(md, new Date(y, m + 1, 0).getDate()), 0, game.deadline).getTime();
+    const n = new Date(now);
+    const y = n.getFullYear();
+    let m = n.getMonth() - 1;
+    while (endFor(y, m) <= now) m++;
+    const start = endFor(y, m - 1);
+    return { start, end: endFor(y, m), day: dayOf(start) };
+  }
+  const parseYmd = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+  function eventEnd(game) {
+    const d = parseYmd(game.until);
+    return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, game.deadline).getTime() : Infinity;
+  }
+  // 期間限定で、終わりの時刻を過ぎたもの
+  const isOver = (game, now) => kindOf(game) === 'event' && now >= eventEnd(game);
+  function dailyPeriod(game, now) {
     const t = ((game.deadline % DAY_MIN) + DAY_MIN) % DAY_MIN;
     const n = new Date(now);
     let end = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 0, t);
@@ -131,7 +178,7 @@
   }
   const isChecked = (game, now) => (state.checks[game.id] || 0) >= periodOf(game, now).start;
   // 前の期間（締め切りを過ぎたばかりの期間）
-  const prevPeriodOf = (game, now) => periodOf(game, periodOf(game, now).start - 1);
+  const prevPeriodOf = (game, now) => { const p = periodOf(game, now); return p.start > 1 ? periodOf(game, p.start - 1) : { start: 0, end: 0, day: p.day }; };
   const inPeriod = (t, p) => t >= p.start && t < p.end;
   function prevDone(game, now) {
     const pp = prevPeriodOf(game, now);
@@ -143,9 +190,19 @@
     const h = Math.floor(min / 60), m = min % 60;
     return m ? `${h}時${String(m).padStart(2, '0')}分` : `${h}時`;
   }
+  // くり返しに合わせた締め切りの書き方（毎週は曜日、毎月は日、期間限定は終わりの日を付ける）
+  function whenLabel(g) {
+    const t = deadlineLabel(g.deadline);
+    const k = kindOf(g);
+    if (k === 'weekly') return `${WDAYS[Number.isFinite(g.wday) ? ((g.wday % 7) + 7) % 7 : 1]}曜${t}`;
+    if (k === 'monthly') return `${(g.mday || 1) >= 31 ? '月末' : `${g.mday || 1}日`}${t}`;
+    if (k === 'event' && g.once) { const d = parseYmd(g.until); return d ? `${d.getMonth() + 1}/${d.getDate()} ${t}` : t; }
+    return t;
+  }
   function leftLabel(ms) {
     const total = Math.max(1, Math.ceil(ms / 60000));
     const h = Math.floor(total / 60), m = total % 60;
+    if (h >= 48) return h % 24 ? `あと${Math.floor(h / 24)}日${h % 24}時間` : `あと${h / 24}日`;
     if (!h) return `あと${m}分`;
     return m ? `あと${h}時間${m}分` : `あと${h}時間`;
   }
@@ -168,6 +225,8 @@
   const groupOf = (g) => { const p = g.parent && byId(g.parent); return p && p.group ? p : null; };
   const effCat = (g) => { const p = groupOf(g); return p ? p.cat : g.cat; };
   const kidsOf = (gid) => state.games.filter((g) => g.parent === gid && !g.group);
+  // 区分のタブに出す、毎日の中のゲーム
+  const dailyKidsOf = (gid) => kidsOf(gid).filter(isDaily);
   const topsOf = (cat) => state.games.filter((g) => g.cat === cat && !groupOf(g));
   const fullName = (g) => { const p = groupOf(g); return p ? `${p.name} ${g.name}` : g.name; };
   // イメージカラー（まとめの中のゲームは、色が無ければまとめの色）
@@ -274,22 +333,51 @@
     if (editing) {
       const catBtn = opts.child ? '' : `<button type="button" class="tag tag-btn" data-act="cat" aria-label="${esc(game.name)}の区分を変える">${esc(cat.label)}${icon('down')}</button>`;
       return `<div class="row editing ${cat.cls}${child}" data-id="${esc(game.id)}"${gcAttr(game)}>
-        <div class="main"><span class="name">${esc(name)}</span><span class="meta">${catBtn}<span>${deadlineLabel(game.deadline)}まで</span></span></div>
+        <div class="main"><span class="name">${esc(name)}</span><span class="meta">${catBtn}${kindTag(game)}<span>${whenLabel(game)}まで</span></span></div>
         ${editBtns(game, opts)}</div>`;
     }
     const left = checked
-      ? `<span class="left"><b>済み</b> ${hm(state.checks[game.id])}</span>`
-      : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${deadlineLabel(game.deadline)}まで</span>`;
+      ? `<span class="left"><b>済み</b> ${checkedLabel(state.checks[game.id], now)}</span>`
+      : `<span class="left"><b>${leftLabel(p.end - now)}</b> ${whenLabel(game)}まで</span>`;
+    const kind = opts.showKind ? kindTag(game) : '';
+    const url = linkOf(game);
+    const open = url ? `<span class="open-btn" data-open="${esc(game.id)}" title="${esc(name)}を開く">${icon('open')}</span>` : '';
     return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}"${gcAttr(game)}>
       <span class="box">${icon('check')}</span>
-      <span class="main"><span class="name">${esc(name)}</span>${tag}</span>
-      ${left}</button>`;
+      <span class="main"><span class="name">${esc(name)}</span>${kind}${tag}</span>
+      ${left}${open}</button>`;
+  }
+
+  // 毎日のほかは、くり返しの札を付ける
+  function kindTag(g) {
+    if (isDaily(g)) return '';
+    let label = KINDS.find((k) => k.id === kindOf(g)).label;
+    if (kindOf(g) === 'event') {
+      const d = parseYmd(g.until);
+      label = g.once ? '1回' : d ? `${d.getMonth() + 1}/${d.getDate()}まで` : label;
+    }
+    return `<span class="tag kind">${esc(label)}</span>`;
+  }
+  // 済みにした時刻（今日でなければ日付も）
+  function checkedLabel(ts, now) {
+    const d = new Date(ts);
+    return dayOf(ts).getTime() === dayOf(now).getTime() ? hm(ts) : `${d.getMonth() + 1}/${d.getDate()} ${hm(ts)}`;
+  }
+  // 開いている端末に合うリンク（片方だけならそれ）
+  const isMobile = () => !!((navigator.userAgentData && navigator.userAgentData.mobile)
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+  const safeLink = (u) => (u && !/^\s*(javascript|data|vbscript):/i.test(u) ? u.trim() : null);
+  const linkOf = (g) => safeLink(isMobile() ? (g.linkSp || g.linkPc) : (g.linkPc || g.linkSp));
+  function openLink(url) {
+    if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener');
+    else location.href = url; // ゲームを起動するリンク（steam:// など）
   }
 
   // まとめの行と、その下の中のゲーム
   function groupHtml(group, now, opts) {
     const cat = catOf(group.cat);
-    const kids = kidsOf(group.id);
+    const kids = editing ? kidsOf(group.id) : dailyKidsOf(group.id);
     const n = kids.filter((g) => isChecked(g, now)).length;
     let head;
     if (editing) {
@@ -321,9 +409,9 @@
     const items = [];
     topsOf(cat).forEach((g, i) => {
       if (g.group) {
-        const todo = kidsOf(g.id).filter((k) => !isChecked(k, now));
+        const todo = dailyKidsOf(g.id).filter((k) => !isChecked(k, now));
         if (todo.length) items.push({ g, i, end: Math.min(...todo.map((k) => periodOf(k, now).end)) });
-      } else if (!isChecked(g, now)) items.push({ g, i, end: periodOf(g, now).end });
+      } else if (isDaily(g) && !isChecked(g, now)) items.push({ g, i, end: periodOf(g, now).end });
     });
     items.sort((x, y) => (x.end - y.end) || (x.i - y.i));
     return { count: items.length, html: items.map((it) => (it.g.group ? groupHtml(it.g, now, opts) : rowHtml(it.g, now, opts))).join('') };
@@ -332,7 +420,7 @@
   // 締め切りを過ぎた前の期間で、まだのもの（締め切りの新しい順）
   function lateHtml(cat, now) {
     const list = state.games
-      .filter((g) => !g.group && effCat(g) === cat && !prevDone(g, now))
+      .filter((g) => !g.group && isDaily(g) && effCat(g) === cat && !prevDone(g, now))
       .map((g) => ({ g, pp: prevPeriodOf(g, now) }))
       .sort((x, y) => (y.pp.end - x.pp.end) || (x.g.order - y.g.order));
     if (!list.length) return '';
@@ -363,7 +451,9 @@
 
     // タブ: 区分ごとのまだのもの と、今日済みのもの
     const tab = state.settings.tab;
-    const daily = state.games.filter((g) => !g.group && effCat(g) !== 'done');
+    const daily = state.games.filter((g) => !g.group && isDaily(g) && effCat(g) !== 'done');
+    // 毎週・毎月・期間限定のもの
+    const longs = state.games.filter((g) => !g.group && !isDaily(g) && effCat(g) !== 'done' && !isOver(g, now));
     const doneToday = daily.filter((g) => isChecked(g, now));
     const left = (cat) => daily.filter((g) => effCat(g) === cat && !isChecked(g, now)).length;
     $('tabs').hidden = editing;
@@ -371,7 +461,7 @@
       let count;
       if (t.id === 'today') count = `${doneToday.length}`;
       else {
-        const gs = daily.filter((g) => effCat(g) === t.id);
+        const gs = t.id === 'long' ? longs : daily.filter((g) => effCat(g) === t.id);
         const n = gs.filter((g) => isChecked(g, now)).length;
         count = gs.length && n === gs.length ? '完了' : `${n}/${gs.length}`;
       }
@@ -386,6 +476,16 @@
         const add = `<span class="adds"><button type="button" class="btn small" data-add="${c.id}">${icon('plus')}ゲーム</button><button type="button" class="btn small" data-add-group="${c.id}">${icon('layers')}まとめ</button></span>`;
         return `<section class="group ${c.cls}"><div class="group-head"><span class="bar"></span>${esc(c.label)}${add}</div><div class="rows">${n ? allHtml(c.id, now) : '<p class="empty">ありません</p>'}</div></section>`;
       }).join('');
+    } else if (tab === 'long') {
+      const byEnd = (x, y) => (periodOf(x, now).end - periodOf(y, now).end) || (x.order - y.order);
+      const todo = longs.filter((g) => !isChecked(g, now)).sort(byEnd);
+      const done = longs.filter((g) => isChecked(g, now)).sort(byEnd);
+      const rows = (list) => list.map((g) => rowHtml(g, now, { showTag: true, full: true, showKind: true })).join('');
+      if (!longs.length) html = '<p class="empty">ありません。編集でくり返しを毎週・毎月・期間限定にすると、ここに出ます。</p>';
+      else {
+        html = todo.length ? `<div class="rows">${rows(todo)}</div>` : `<p class="all-clear">${icon('check')}全部済みました</p>`;
+        if (done.length) html += `<div class="next-head cat-today"><span class="bar"></span>済み ${done.length}件</div><div class="rows">${rows(done)}</div>`;
+      }
     } else if (tab === 'today') {
       const list = doneToday.slice().sort((x, y) => state.checks[y.id] - state.checks[x.id]);
       html = `<div class="rows">${list.length ? list.map((g) => rowHtml(g, now, { showTag: true, full: true })).join('') : '<p class="empty">まだありません</p>'}</div>`;
@@ -439,6 +539,8 @@
     if (addGroup) { openGame(null, { cat: addGroup.dataset.addGroup, group: true }); return; }
     const addKid = e.target.closest('[data-add-kid]');
     if (addKid) { openGame(null, { parent: addKid.dataset.addKid }); return; }
+    const open = e.target.closest('[data-open]');
+    if (open && !editing) { const g = byId(open.dataset.open); const url = g && linkOf(g); if (url) openLink(url); return; }
     const row = e.target.closest('.row');
     if (!row) return;
     const id = row.dataset.id;
@@ -569,12 +671,36 @@
     const m = parseInt($('g-min').value, 10) || 0;
     if (!Number.isFinite(h) || h < 0 || h > 47) { $('g-hint').textContent = '0から47までの数で入れてください。'; return; }
     const mm = m ? `${String(m).padStart(2, '0')}分` : '';
-    $('g-hint').textContent = h >= 24
-      ? `次の日の${h - 24}時${mm}に締め切り、チェックが外れます。`
-      : `その日の${h}時${mm}に締め切り、チェックが外れます。`;
+    const kind = $('g-kind').value;
+    const md = parseInt($('g-mday').value, 10);
+    const until = parseYmd($('g-until').value);
+    if (kind === 'monthly' && !(md >= 1 && md <= 31)) { $('g-hint').textContent = '日は1から31までの数で入れてください。'; return; }
+    if (kind === 'event' && !until) { $('g-hint').textContent = '終わりの日を入れてください。'; return; }
+    const base = {
+      daily: 'その日',
+      weekly: `毎週${WDAYS[$('g-wday').value]}曜`,
+      monthly: md >= 31 ? '毎月の最後の日' : `毎月${md}日`,
+      event: until ? `${until.getMonth() + 1}月${until.getDate()}日` : '',
+    }[kind];
+    const at = h >= 24 ? `${base}の次の日の${h - 24}時${mm}` : `${base}の${h}時${mm}`;
+    $('g-hint').textContent = kind === 'event'
+      ? `${at}に終わり、一覧から消えます。${$('g-once-1').checked ? '' : '毎日のチェックは、その時刻に外れます。'}`
+      : `${kind === 'daily' ? at.replace(/^その日の/, h >= 24 ? '' : 'その日の') : at}に締め切り、チェックが外れます。`;
+  }
+  // くり返しに合わせて、曜日・日・終わりの日の欄を出す
+  function syncKindField() {
+    const k = $('g-kind').value;
+    $('g-wday-row').hidden = k !== 'weekly';
+    $('g-mday-row').hidden = k !== 'monthly';
+    $('g-until-row').hidden = k !== 'event';
+    $('g-once-row').hidden = k !== 'event';
+    $('g-time-label').textContent = k === 'event' ? '終わりの時刻' : '締め切り';
+    updateHint();
   }
   $('g-hour').addEventListener('input', updateHint);
   $('g-min').addEventListener('change', updateHint);
+  ['g-kind', 'g-wday', 'g-until', 'g-once-0', 'g-once-1'].forEach((id) => $(id).addEventListener('change', syncKindField));
+  $('g-mday').addEventListener('input', updateHint);
   // まとめに入れると、区分はまとめに合わせる
   function syncParentField() {
     const p = byId($('g-parent').value);
@@ -610,9 +736,19 @@
     $('g-delete').hidden = !g;
     $('g-color-on').checked = !!(g && g.color);
     $('g-color').value = (g && g.color) || '#888888';
+    $('g-kind-box').hidden = editingGroup;
+    $('g-link-box').hidden = editingGroup;
+    $('g-kind').value = g ? kindOf(g) : 'daily';
+    $('g-wday').value = String(g && Number.isFinite(g.wday) ? g.wday : 1);
+    $('g-mday').value = String((g && g.mday) || 1);
+    $('g-until').value = (g && g.until) || '';
+    $('g-once-1').checked = !!(g && g.once);
+    $('g-once-0').checked = !(g && g.once);
+    $('g-link-sp').value = (g && g.linkSp) || '';
+    $('g-link-pc').value = (g && g.linkPc) || '';
     syncColorField();
     syncParentField();
-    updateHint();
+    syncKindField();
     dlgGame.showModal();
     if (!g) $('g-name').focus();
   }
@@ -625,6 +761,22 @@
     const parent = editingGroup ? null : ($('g-parent').value || null);
     const cat = parent ? byId(parent).cat : $('g-cat').value;
     const color = $('g-color-on').checked ? $('g-color').value : null;
+    // くり返しとリンク（まとめには無い）
+    const kind = editingGroup ? 'daily' : $('g-kind').value;
+    const rep = {
+      kind,
+      wday: kind === 'weekly' ? parseInt($('g-wday').value, 10) : null,
+      mday: kind === 'monthly' ? parseInt($('g-mday').value, 10) : null,
+      until: kind === 'event' ? $('g-until').value : null,
+      once: kind === 'event' && $('g-once-1').checked,
+      linkSp: editingGroup ? null : safeLink($('g-link-sp').value) || null,
+      linkPc: editingGroup ? null : safeLink($('g-link-pc').value) || null,
+    };
+    if (kind === 'monthly' && !(rep.mday >= 1 && rep.mday <= 31)) { e.preventDefault(); updateHint(); return; }
+    if (kind === 'event') {
+      if (!parseYmd(rep.until)) { e.preventDefault(); updateHint(); return; }
+      if (isOver({ ...rep, deadline }, Date.now())) { e.preventDefault(); $('g-hint').textContent = '終わりの時刻が過ぎています。'; return; }
+    }
     const g = editingId && byId(editingId);
     if (g && g.group) {
       const catChanged = g.cat !== cat;
@@ -633,9 +785,9 @@
       syncGameUpdate(g, catChanged ? { name, color, cat, order: g.order } : { name, color });
       if (catChanged) kidsOf(g.id).forEach((k) => { k.cat = cat; syncGameUpdate(k, { cat }); });
     } else if (g) {
-      const fields = { name, cat, deadline, color };
-      // 締め切りを変えて今の期間から外れるチェックは、Notion の記録も外す
-      if (g.deadline !== deadline && isChecked(g, Date.now()) && !isChecked({ ...g, deadline }, Date.now())) {
+      const fields = { name, cat, deadline, color, ...rep };
+      // 締め切りやくり返しを変えて今の期間から外れるチェックは、Notion の記録も外す
+      if (isChecked(g, Date.now()) && !isChecked({ ...g, deadline, ...rep }, Date.now())) {
         delete state.checks[g.id];
         syncUncheck(g.id);
       }
@@ -646,10 +798,10 @@
         if (parent) { g.cat = cat; g.order = nextOrder(); } else placeLast(g, cat);
         Object.assign(fields, { parent, order: g.order });
       }
-      Object.assign(g, { name, cat, deadline, color });
+      Object.assign(g, { name, cat, deadline, color, ...rep });
       syncGameUpdate(g, fields);
     } else {
-      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order: nextOrder(), parent, color };
+      const ng = { id: (state.sync.enabled ? 'tmp-' : '') + newId(), name, cat, deadline, order: nextOrder(), parent, color, ...rep };
       if (editingGroup) Object.assign(ng, { group: true, parent: null });
       if (parent) state.games.push(ng);
       else {
@@ -814,7 +966,8 @@
     if (!state.sync.enabled || game.id.startsWith('tmp-')) return; // 追加の操作を送るときに、そのときの中身を送る
     enqueue({ t: 'updGame', id: game.id, fields });
   }
-  function syncGameDelete(id) {
+  // purge のときは、そのゲームの記録も Notion から消す
+  function syncGameDelete(id, purge) {
     if (!state.sync.enabled) return;
     if (id.startsWith('tmp-')) {
       state.sync.queue = state.sync.queue.filter((op) => op.localId !== id && op.gameId !== id);
@@ -822,7 +975,7 @@
       return;
     }
     state.sync.queue = state.sync.queue.filter((op) => op.id !== id);
-    enqueue({ t: 'delGame', id });
+    enqueue({ t: 'delGame', id, ...(purge ? { purge: true } : {}) });
   }
 
   // 仮の ID で足したゲームが Notion に入ったら、本当の ID に付け替える
@@ -838,6 +991,32 @@
       if (op.gameId === oldId) op.gameId = newIdv;
       if (op.fields && op.fields.parent === oldId) op.fields.parent = newIdv;
     });
+  }
+
+  // くり返しとリンクの項目
+  const repFields = (g) => ({
+    kind: kindOf(g),
+    wday: Number.isFinite(g.wday) ? g.wday : null,
+    mday: Number.isFinite(g.mday) ? g.mday : null,
+    until: g.until || null,
+    once: !!g.once,
+    linkSp: g.linkSp || null,
+    linkPc: g.linkPc || null,
+  });
+
+  // 終わった期間限定のイベントを、記録ごと消す
+  function dropOverEvents(now) {
+    const over = state.games.filter((g) => isOver(g, now));
+    if (!over.length) return false;
+    over.forEach((g) => {
+      state.games = state.games.filter((x) => x !== g);
+      delete state.checks[g.id];
+      delete state.sync.checkPages[g.id];
+      state.log = state.log.filter((e) => e.gameId !== g.id);
+      syncGameDelete(g.id, true);
+    });
+    save();
+    return true;
   }
 
   async function runOp(op) {
@@ -858,12 +1037,12 @@
       const g = state.games.find((x) => x.id === op.localId);
       if (!g) return;
       if (g.parent && g.parent.startsWith('tmp-')) throw Object.assign(new Error('parent not sent'), { status: 503 });
-      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null });
+      const r = await api('POST', '/api/games', { name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null, ...repFields(g) });
       remapGame(op.localId, r.id);
     } else if (op.t === 'updGame') {
       await api('PATCH', `/api/games/${op.id}`, op.fields);
     } else if (op.t === 'delGame') {
-      await api('DELETE', `/api/games/${op.id}`);
+      await api('DELETE', `/api/games/${op.id}${op.purge ? '?purge=1' : ''}`);
     }
   }
 
@@ -904,7 +1083,7 @@
     Object.entries(sent).forEach(([pageId, s]) => {
       if (!listed.has(pageId)) all.push({ pageId, gameId: s.gameId, time: new Date(s.time).toISOString() });
     });
-    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null }));
+    state.games = data.games.map((g) => ({ id: g.id, name: g.name, cat: g.cat, deadline: g.deadline, order: g.order, parent: g.parent || null, group: !!g.group, color: g.color || null, ...repFields(g) }));
     const checks = {}, pages = {}, prev = {}, prevPages = {};
     state.games.forEach((g) => {
       const start = periodOf(g, now).start;
@@ -922,6 +1101,7 @@
     state.sync.checkPages = pages;
     state.sync.prevPages = prevPages;
     state.sync.lastPull = now;
+    dropOverEvents(now);
     save();
     render();
   }
@@ -1032,6 +1212,103 @@
   });
   $('sync').addEventListener('click', () => pull());
 
+  // ---- 記録の見返し ----
+  // Notion につないでいるときは全部の記録を読む（読んだ分は端末に覚えておき、次からは新しい分だけ読む）
+  const STATS_KEY = 'dailyloginlog-stats';
+  const RECHECK_MS = 3 * DAY_MIN * 60000; // 取り消しを拾うため、最後の 3 日分は読み直す
+  async function loadRecords() {
+    const local = state.log.map((e) => ({ gameId: e.gameId, date: e.date }));
+    if (!state.sync.enabled) return { list: local, ok: true };
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem(STATS_KEY) || 'null'); } catch (_) { /* 壊れている */ }
+    if (!cache || typeof cache.recs !== 'object') cache = { upTo: null, recs: {} };
+    const startedAt = Date.now();
+    let ok = true;
+    try {
+      const after = cache.upTo ? new Date(Date.parse(cache.upTo) - RECHECK_MS).toISOString() : '';
+      const got = {};
+      let cursor = '';
+      do {
+        const q = new URLSearchParams();
+        if (after) q.set('after', after);
+        if (cursor) q.set('cursor', cursor);
+        const r = await api('GET', `/api/log?${q}`);
+        r.records.forEach((x) => { got[x.pageId] = [x.gameId, x.date, x.time]; });
+        cursor = r.next || '';
+      } while (cursor);
+      if (after) {
+        const a = Date.parse(after);
+        for (const [id, v] of Object.entries(cache.recs)) if (Date.parse(v[2]) >= a) delete cache.recs[id];
+      }
+      Object.assign(cache.recs, got);
+      cache.upTo = new Date(startedAt).toISOString();
+      try { localStorage.setItem(STATS_KEY, JSON.stringify(cache)); } catch (_) { /* いっぱい */ }
+    } catch (_) {
+      ok = false;
+    }
+    return { list: Object.values(cache.recs).map(([gameId, date]) => ({ gameId, date })).concat(local), ok };
+  }
+
+  const STAT_SPAN = { daily: 30, weekly: 12, monthly: 6 };
+  const STAT_UNIT = { daily: '日', weekly: '週', monthly: 'か月' };
+  // 連続と達成: 今の期間から前へたどる。今の期間がまだなら、前の期間から数える
+  function statOf(g, done, firstDay, now) {
+    const k = kindOf(g);
+    const has = (p) => done.has(`${g.id}|${ymd(p.day)}`);
+    const cur = periodOf(g, now);
+    const cells = [];
+    let p = cur;
+    for (let i = 0; i < STAT_SPAN[k]; i++) {
+      cells.unshift({ day: p.day, done: has(p), cur: i === 0 });
+      p = periodOf(g, p.start - 1);
+    }
+    let streak = 0;
+    p = has(cur) ? cur : periodOf(g, cur.start - 1);
+    while (has(p) && streak < 5000) { streak++; p = periodOf(g, p.start - 1); }
+    // 達成は、最初の記録より後で、終わった期間（今の期間は済みのときだけ）を数える
+    const counted = cells.filter((c) => firstDay && c.day >= firstDay && (!c.cur || c.done));
+    return { cells, streak, n: counted.filter((c) => c.done).length, total: counted.length, unit: STAT_UNIT[k] };
+  }
+
+  function statsHtml(list, now) {
+    const done = new Set(list.map((r) => `${r.gameId}|${r.date}`));
+    const first = {};
+    list.forEach((r) => { const d = parseYmd(r.date); if (d && (!first[r.gameId] || d < first[r.gameId])) first[r.gameId] = d; });
+    const sections = CATS.filter((c) => c.id !== 'done').map((c) => {
+      const games = [];
+      topsOf(c.id).forEach((g) => { if (g.group) games.push(...kidsOf(g.id)); else games.push(g); });
+      const rows = games.filter((g) => kindOf(g) !== 'event').map((g) => {
+        const s = statOf(g, done, first[g.id], now);
+        const cells = s.cells.map((x) => {
+          const label = `${x.day.getMonth() + 1}/${x.day.getDate()}${kindOf(g) === 'daily' ? '' : 'から'} ${x.done ? '済み' : x.cur ? 'これから' : 'まだ'}`;
+          return `<span class="st-cell${x.done ? ' done' : ''}${x.cur && !x.done ? ' cur' : ''}" title="${esc(label)}"></span>`;
+        }).join('');
+        const rate = s.total ? `${s.n}/${s.total}${s.unit === 'か月' ? '' : s.unit}<small>${Math.round((s.n / s.total) * 100)}%</small>` : '<small>記録なし</small>';
+        return `<div class="st-row ${c.cls}"${gcAttr(g)}>
+          <div class="st-top"><span class="st-name">${esc(fullName(g))}</span>
+            <span class="st-nums">${kindTag(g)}<span class="st-num"><b>${s.streak}</b>${s.unit}連続</span><span class="st-num rate">${rate}</span></span></div>
+          <div class="st-strip" style="--n:${s.cells.length}">${cells}</div></div>`;
+      });
+      if (!rows.length) return '';
+      return `<section class="group ${c.cls}"><div class="group-head"><span class="bar"></span>${esc(c.label)}</div><div class="st-rows">${rows.join('')}</div></section>`;
+    }).join('');
+    return sections || '<p class="empty">ゲームがありません。</p>';
+  }
+
+  async function openStats() {
+    $('st-note').textContent = state.sync.enabled ? 'Notion から記録を読んでいます。' : '';
+    $('st-body').innerHTML = '';
+    $('dlg-stats').showModal();
+    const r = await loadRecords();
+    const now = Date.now();
+    $('st-note').textContent = (r.ok ? '' : 'Notion につながらないので、前に読んだ分で出しています。')
+      + '毎日のものは30日、毎週は12週、毎月は6か月の分です。';
+    $('st-body').innerHTML = statsHtml(r.list, now);
+  }
+  $('btn-stats').addEventListener('click', openStats);
+  $('st-close').addEventListener('click', () => $('dlg-stats').close());
+  $('dlg-stats').addEventListener('click', (e) => { if (e.target === $('dlg-stats')) $('dlg-stats').close(); });
+
   // ---- お知らせ ----
   let toastTimer = 0;
   // act を渡すと、押せるボタン（{ label, fn }）を横に出す
@@ -1095,7 +1372,7 @@
 
   function tick() {
     const now = Date.now();
-    if (Math.floor(now / 60000) !== lastMinute) render();
+    if (dropOverEvents(now) || Math.floor(now / 60000) !== lastMinute) render();
     checkDeadlines(now);
     if (state.sync.enabled && !document.hidden) {
       if (now - state.sync.lastPull >= PULL_EVERY) pull();

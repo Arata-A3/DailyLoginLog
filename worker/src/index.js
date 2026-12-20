@@ -8,8 +8,17 @@ const CAT_IDS = Object.fromEntries(Object.entries(CATS).map(([k, v]) => [v, k]))
 const ORIGINS = ['https://arata-a3.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765'];
 
 let cache = null; // { games: dataSourceId, log: dataSourceId }
-// あとから足した列（まとめの親子、イメージカラー）
-const EXTRA_GAME_PROPS = { 親: { rich_text: {} }, まとめ: { checkbox: {} }, 色: { rich_text: {} } };
+const KINDS = { daily: '毎日', weekly: '毎週', monthly: '毎月', event: '期間限定' };
+const KIND_IDS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v, k]));
+// あとから足した列（まとめの親子、イメージカラー、くり返し、リンク）
+const EXTRA_GAME_PROPS = {
+  親: { rich_text: {} }, まとめ: { checkbox: {} }, 色: { rich_text: {} },
+  くり返し: { select: { options: Object.values(KINDS).map((name) => ({ name })) } },
+  曜日: { number: { format: 'number' } }, 日: { number: { format: 'number' } }, 終わりの日: { date: {} }, '1回だけ': { checkbox: {} },
+  'リンク スマホ': { url: {} }, 'リンク PC': { url: {} },
+};
+// 週・月の記録を探す長さ（日）
+const LONG_DAYS = 33;
 
 class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
@@ -31,7 +40,7 @@ async function notion(env, method, path, body) {
       continue;
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new HttpError(502, `Notion ${res.status}: ${data.message || res.statusText}`);
+    if (!res.ok) throw Object.assign(new HttpError(502, `Notion ${res.status}: ${data.message || res.statusText}`), { notionStatus: res.status });
     return data;
   }
 }
@@ -119,8 +128,16 @@ function toGame(page) {
     parent: text(p['親']) || null,
     group: !!(p['まとめ'] && p['まとめ'].checkbox),
     color: text(p['色']) || null,
+    kind: KIND_IDS[p['くり返し'] && p['くり返し'].select && p['くり返し'].select.name] || 'daily',
+    wday: num(p['曜日']),
+    mday: num(p['日']),
+    until: (p['終わりの日'] && p['終わりの日'].date && p['終わりの日'].date.start || '').slice(0, 10) || null,
+    once: !!(p['1回だけ'] && p['1回だけ'].checkbox),
+    linkSp: (p['リンク スマホ'] && p['リンク スマホ'].url) || null,
+    linkPc: (p['リンク PC'] && p['リンク PC'].url) || null,
   };
 }
+const num = (p) => (p && Number.isFinite(p.number) ? p.number : null);
 
 function gameProps(g) {
   const props = {};
@@ -131,6 +148,13 @@ function gameProps(g) {
   if (g.parent !== undefined) props['親'] = { rich_text: g.parent ? [{ type: 'text', text: { content: String(g.parent) } }] : [] };
   if (g.color !== undefined) props['色'] = { rich_text: g.color ? [{ type: 'text', text: { content: String(g.color).slice(0, 20) } }] : [] };
   if (g.group !== undefined) props['まとめ'] = { checkbox: !!g.group };
+  if (g.kind !== undefined) props['くり返し'] = { select: { name: KINDS[g.kind] || KINDS.daily } };
+  if (g.wday !== undefined) props['曜日'] = { number: Number.isFinite(g.wday) ? g.wday : null };
+  if (g.mday !== undefined) props['日'] = { number: Number.isFinite(g.mday) ? g.mday : null };
+  if (g.until !== undefined) props['終わりの日'] = { date: /^\d{4}-\d{2}-\d{2}$/.test(g.until || '') ? { start: g.until } : null };
+  if (g.once !== undefined) props['1回だけ'] = { checkbox: !!g.once };
+  if (g.linkSp !== undefined) props['リンク スマホ'] = { url: g.linkSp ? String(g.linkSp).slice(0, 2000) : null };
+  if (g.linkPc !== undefined) props['リンク PC'] = { url: g.linkPc ? String(g.linkPc).slice(0, 2000) : null };
   return props;
 }
 
@@ -138,15 +162,31 @@ async function getState(env) {
   const src = await findSources(env, false);
   const games = (await queryAll(env, src.games, {})).map(toGame).filter((g) => g.name);
   games.sort((a, b) => a.order - b.order);
-  // 締め切りの期間は長くても 24 時間なので、前の期間の分まで入るよう 2 日より少し前からの記録を返す
-  const since = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
-  const logs = await queryAll(env, src.log, { filter: { property: '時刻', date: { on_or_after: since } } });
+  // 毎日の締め切りの期間は長くても 24 時間なので、前の期間の分まで入るよう 2 日より少し前からの記録を返す。
+  // 毎週・毎月はその長さの分、1 回だけのイベントは全部の記録を返す。
+  const after = (ms) => ({ property: '時刻', date: { on_or_after: new Date(Date.now() - ms).toISOString() } });
+  const idIs = (id) => ({ property: 'ゲームID', rich_text: { equals: id } });
+  const or = [after(50 * 3600 * 1000)];
+  games.forEach((g) => {
+    if (g.kind === 'weekly' || g.kind === 'monthly') or.push({ and: [idIs(g.id), after(LONG_DAYS * 86400000)] });
+    else if (g.kind === 'event' && g.once) or.push(idIs(g.id));
+  });
+  const logs = await queryAll(env, src.log, { filter: or.length > 1 ? { or: or.slice(0, 100) } : or[0] });
   const checks = logs.map((pg) => ({
     pageId: pg.id,
     gameId: text(pg.properties['ゲームID']),
     time: pg.properties['時刻'].date && pg.properties['時刻'].date.start,
   })).filter((c) => c.gameId && c.time);
   return { games, checks };
+}
+
+// ページをゴミ箱に移す。もう無い・もう消えているページはそのままでよい
+async function trash(env, id) {
+  try {
+    await notion(env, 'PATCH', `/pages/${id}`, { in_trash: true });
+  } catch (e) {
+    if (e.notionStatus !== 400 && e.notionStatus !== 404) throw e;
+  }
 }
 
 async function handle(req, env, url) {
@@ -183,7 +223,41 @@ async function handle(req, env, url) {
 
   if ((m = path.match(/^\/api\/games\/([0-9a-f-]{32,36})$/))) {
     if (req.method === 'PATCH') return toGame(await notion(env, 'PATCH', `/pages/${m[1]}`, { properties: gameProps(body) }));
-    if (req.method === 'DELETE') { await notion(env, 'PATCH', `/pages/${m[1]}`, { in_trash: true }); return { ok: true }; }
+    if (req.method === 'DELETE') {
+      await trash(env, m[1]);
+      // purge のときは、そのゲームの記録も消す（終わった期間限定のイベント）
+      if (url.searchParams.get('purge')) {
+        const src = await findSources(env, false);
+        const r = await notion(env, 'POST', `/data_sources/${src.log}/query`, { filter: { property: 'ゲームID', rich_text: { equals: m[1] } }, page_size: 40 });
+        for (const pg of r.results) await trash(env, pg.id);
+      }
+      return { ok: true };
+    }
+  }
+
+  // 記録の見返し用: 時刻の古い順に、after からの記録を返す（1 回に 800 件まで。続きは next）
+  if (req.method === 'GET' && path === '/api/log') {
+    const src = await findSources(env, false);
+    const afterIso = url.searchParams.get('after');
+    let cursor = url.searchParams.get('cursor') || undefined;
+    const records = [];
+    for (let i = 0; i < 8; i++) {
+      const r = await notion(env, 'POST', `/data_sources/${src.log}/query`, {
+        ...(afterIso ? { filter: { property: '時刻', date: { on_or_after: afterIso } } } : {}),
+        sorts: [{ property: '時刻', direction: 'ascending' }],
+        page_size: 100,
+        ...(cursor ? { start_cursor: cursor } : {}),
+      });
+      r.results.forEach((pg) => {
+        const gameId = text(pg.properties['ゲームID']);
+        const date = pg.properties['日付'].date && pg.properties['日付'].date.start;
+        const time = pg.properties['時刻'].date && pg.properties['時刻'].date.start;
+        if (gameId && date && time) records.push({ pageId: pg.id, gameId, date: date.slice(0, 10), time });
+      });
+      cursor = r.has_more ? r.next_cursor : null;
+      if (!cursor) break;
+    }
+    return { records, next: cursor };
   }
 
   if (req.method === 'POST' && path === '/api/checks') {
@@ -202,7 +276,7 @@ async function handle(req, env, url) {
   }
 
   if ((m = path.match(/^\/api\/checks\/([0-9a-f-]{32,36})$/)) && req.method === 'DELETE') {
-    await notion(env, 'PATCH', `/pages/${m[1]}`, { in_trash: true });
+    await trash(env, m[1]);
     return { ok: true };
   }
 

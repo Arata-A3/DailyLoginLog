@@ -16,7 +16,7 @@
   const TABS = [...CATS.filter((c) => c.id !== 'done'), { id: 'today', label: '今日済み', cls: 'cat-today' }];
   const catOf = (id) => CATS.find((c) => c.id === id) || CATS[2];
 
-  // 最初の一覧（README の「元にしたもの」）。締め切りは 0 時からの分。
+  // 最初の一覧（例。README の「最初の一覧」）。締め切りは 0 時からの分。
   const INITIAL = [
     ['must', 24, ['例: 毎日ログインするRPG', '例: パズルゲーム']],
     ['must', 29, ['例: 放置ゲーム']],

@@ -368,7 +368,11 @@
     || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
     || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
   const safeLink = (u) => (u && !/^\s*(javascript|data|vbscript):/i.test(u) ? u.trim() : null);
-  const linkOf = (g) => safeLink(isMobile() ? (g.linkSp || g.linkPc) : (g.linkPc || g.linkSp));
+  // もう片方の端末のストア（PC での Play ストア、スマホでの Steam）は開いても遊べないので使わない
+  const storeOf = (u, re) => (u && re.test(u) ? null : u);
+  const linkOf = (g) => safeLink(isMobile()
+    ? (g.linkSp || storeOf(g.linkPc, /^https?:\/\/store\.steampowered\.com\//i))
+    : (g.linkPc || storeOf(g.linkSp, /^https?:\/\/play\.google\.com\//i)));
   // ストアのページの URL を、ゲームを起動するリンクに直す
   function launchUrl(url) {
     const play = /^https?:\/\/play\.google\.com\/store\/apps\/details\?(?:.*&)?id=([\w.]+)/i.exec(url);

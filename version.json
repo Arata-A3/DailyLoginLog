@@ -1,6 +1,13 @@
 {
-  "version": "1.20",
+  "version": "1.21",
   "history": [
+    {
+      "version": "1.21",
+      "date": "2026-12-21",
+      "changes": [
+        "PC で Play ストアのリンクを出さないよう変更"
+      ]
+    },
     {
       "version": "1.20",
       "date": "2026-12-21",

@@ -231,7 +231,7 @@ main > .rows { margin-top: 10px; }
 .toast {
   inset: auto; margin: 0;
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  max-width: min(92vw, 440px); padding: 10px 16px; border: none; border-radius: 12px;
+  width: max-content; max-width: min(92vw, 440px); padding: 10px 16px; border: none; border-radius: 12px;
   background: #2d3250; color: #f2f3fa; font-size: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .4);
   pointer-events: none; white-space: pre-line;
 }

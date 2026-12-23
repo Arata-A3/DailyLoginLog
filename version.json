@@ -1,6 +1,13 @@
 {
-  "version": "1.30",
+  "version": "1.31",
   "history": [
+    {
+      "version": "1.31",
+      "date": "2026-12-23",
+      "changes": [
+        "バグ修正"
+      ]
+    },
     {
       "version": "1.30",
       "date": "2026-12-23",

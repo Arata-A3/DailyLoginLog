@@ -115,6 +115,10 @@ test('起動: エラーなく開き、版が version.json とそろう', async (
         ok(vs.length >= 13, '?v= の数: ' + vs.length);
         eq([...new Set(vs)], [v], 'index.html・sw.js・manifest の ?v=');
         ok(html.includes('>v' + v + '<'), 'index.html の版の表示');
+        // アイコンの URL に版がないと、ブラウザのタブや PPP が古い画像を使い続ける
+        for (const rel of ['icon', 'apple-touch-icon', 'manifest']) {
+            ok(/\\?v=/.test(document.querySelector('link[rel="' + rel + '"]').getAttribute('href')), rel + ' の href に ?v=');
+        }
         ok(todoRow(), '例の一覧が出る');
     `);
 });

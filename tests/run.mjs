@@ -132,7 +132,7 @@ test('絵文字: 画面の文字とファイルにない', async () => {
     `);
 });
 
-test('チェック: ゲージが出て、5 秒たつと行が移る', async () => {
+test('チェック: ゲージが出て、3 秒たつと行が移る', async () => {
     await open();
     await run(`
         const id = todoRow().dataset.id;
@@ -145,8 +145,8 @@ test('チェック: ゲージが出て、5 秒たつと行が移る', async () =
         await sleep(1200);
         const bar2 = row().querySelector('.stay-bar');
         ok(bar2, '1 秒後もゲージがある');
-        await sleep(4300);
-        ok(!row(), '5 秒たつと一覧から移る');
+        await sleep(2300);
+        ok(!row(), '3 秒たつと一覧から移る');
     `);
 });
 

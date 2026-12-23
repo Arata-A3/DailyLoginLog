@@ -1,6 +1,6 @@
 // オフラインでも開けるように、自分の分だけ保存する
-const CACHE = 'dailyloginlog-v24';
-const FILES = ['./', 'index.html', 'css/style.css?v=1.31', 'js/app.js?v=1.31', 'version-history.js?v=1.31', 'js/qrcode.js?v=1.31', 'version.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const CACHE = 'dailyloginlog-v25';
+const FILES = ['./', 'index.html', 'css/style.css?v=1.32', 'js/app.js?v=1.32', 'version-history.js?v=1.32', 'js/qrcode.js?v=1.32', 'version.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

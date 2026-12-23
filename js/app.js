@@ -243,7 +243,7 @@
 
   // ---- チェック ----
   // 付け外ししたゲームは、しばらく元の場所に残してから移す（スクロール中の誤タップに気づけるように）
-  const STAY_MS = 5000;
+  const STAY_MS = 3000;
   const stay = new Map(); // キー → { was: 付け外しする前に済みだったか, timer, at: 付け外しした時刻 }
   function hold(key, was) {
     const s0 = stay.get(key);

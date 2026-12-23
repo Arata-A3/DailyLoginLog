@@ -110,9 +110,10 @@ test('起動: エラーなく開き、版が version.json とそろう', async (
         eq($('version').textContent, 'v' + v, '画面の版');
         const html = await (await fetch('index.html', { cache: 'no-cache' })).text();
         const sw = await (await fetch('sw.js', { cache: 'no-cache' })).text();
-        const vs = [...html.matchAll(/\\?v=([\\d.]+)/g), ...sw.matchAll(/\\?v=([\\d.]+)/g)].map((m) => m[1]);
-        ok(vs.length >= 8, '?v= の数: ' + vs.length);
-        eq([...new Set(vs)], [v], 'index.html と sw.js の ?v=');
+        const mf = await (await fetch('manifest.webmanifest', { cache: 'no-cache' })).text();
+        const vs = [html, sw, mf].flatMap((t) => [...t.matchAll(/\\?v=([\\d.]+)/g)].map((m) => m[1]));
+        ok(vs.length >= 13, '?v= の数: ' + vs.length);
+        eq([...new Set(vs)], [v], 'index.html・sw.js・manifest の ?v=');
         ok(html.includes('>v' + v + '<'), 'index.html の版の表示');
         ok(todoRow(), '例の一覧が出る');
     `);

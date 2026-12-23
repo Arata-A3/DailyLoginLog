@@ -93,7 +93,7 @@
       prev: {}, // 前の期間のチェック（締め切りのあとで付けた分など）
       log: [],
       notified: {},
-      settings: { tab: 'must', notify: false, before: 30, notifyCats: ['must', 'semi'] },
+      settings: { tab: 'must', notify: false, before: 30, notifyCats: ['must', 'semi'], theme: 'auto' },
       sync: defaultSync(),
       lastVersion: null,
     };
@@ -912,7 +912,29 @@
     $('s-before').value = String(s.before);
     $('s-cats').querySelectorAll('input').forEach((el) => { el.checked = s.notifyCats.includes(el.value); });
     $('s-perm').textContent = s.notify ? permText() : '';
+    $('s-theme').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === s.theme)));
   }
+  // 明るさ: 端末に合わせる・ライト・ダーク。上の帯の色も地の色に合わせる
+  function applyTheme() {
+    const t = state.settings.theme;
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    else delete document.documentElement.dataset.theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  }
+  $('s-theme').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-theme]');
+    if (!b) return;
+    state.settings.theme = b.dataset.theme;
+    save();
+    applyTheme();
+    fillSettings();
+  });
+  if (window.matchMedia) {
+    const mq = matchMedia('(prefers-color-scheme: light)');
+    if (mq.addEventListener) mq.addEventListener('change', applyTheme);
+  }
+  applyTheme();
   $('btn-settings').addEventListener('click', () => { fillSettings(); fillSync(); dlgSet.showModal(); });
   $('s-close').addEventListener('click', () => dlgSet.close());
   dlgSet.addEventListener('click', (e) => { if (e.target === dlgSet) dlgSet.close(); });
@@ -959,7 +981,7 @@
       state.checks = data.checks || {};
       state.prev = data.prev || {};
       state.log = Array.isArray(data.log) ? data.log : [];
-      if (data.settings) Object.assign(state.settings, data.settings);
+      if (data.settings) { Object.assign(state.settings, data.settings); applyTheme(); }
       save();
       fillSettings();
       render();

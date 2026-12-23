@@ -15,8 +15,26 @@
   --c-done: #9aa0b8;
   color-scheme: dark;
 }
+/* 明るさ: 何も付けなければ端末に合わせる。<html data-theme="light|dark"> で固定する */
+:root[data-theme="light"] {
+  --bg: #f3f4f9;
+  --panel: #ffffff;
+  --panel2: #eceef6;
+  --line: rgba(0, 0, 0, .09);
+  --text: #1b1d29;
+  --muted: #5d6278;
+  --accent: #4255e0;
+  --ok: #138a55;
+  --warn: #9a5c00;
+  --danger: #c62839;
+  --c-must: #c8274a;
+  --c-semi: #a35f00;
+  --c-opt: #1f6fc4;
+  --c-done: #6a6f86;
+  color-scheme: light;
+}
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     --bg: #f3f4f9;
     --panel: #ffffff;
     --panel2: #eceef6;
@@ -324,6 +342,8 @@ button.row.group-row { cursor: pointer; }
 /* 狭い画面では機種を絵だけにする */
 @media (max-width: 480px) { .row .dev { width: 3.4em; } .row .dev span { display: none; } }
 .open-btn.none { visibility: hidden; }
+.theme-picks { display: flex; gap: 6px; flex-wrap: wrap; }
+.theme-picks .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .dev-picks { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .dev-pick { display: inline-flex; align-items: center; gap: 4px; }
 .dev-pick .ic { width: 15px; height: 15px; }

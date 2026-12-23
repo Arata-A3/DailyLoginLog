@@ -62,13 +62,14 @@ https://arata-a3.github.io/DailyLoginLog/
 |---|---|
 | `index.html` | 画面 |
 | `js/app.js` | 動き（締め切りの計算、チェック、一覧の編集、通知、設定） |
-| `css/style.css` | 見た目（ライト・ダークは端末の設定に合わせる） |
+| `css/style.css` | 見た目（明るさは設定で、端末に合わせる・ライト・ダークから選ぶ） |
 | `version.json` | バージョンと変更の記録 |
 | `version-history.js` | バージョンを押すと変更の記録を開く部品 |
 | `sw.js` | オフラインで開くための保存と、通知を押したときの動き |
 | `js/qrcode.js` | QR コードを作る部品（qrcode-generator） |
 | `worker/` | Notion との中継（Cloudflare Worker） |
-| `icon.svg` ほか | アイコン。PNG は `icon.svg` をヘッドレス Chrome で書き出したもの |
+| `icon.svg` ほか | アイコン。PNG（192px・512px・Android 用の maskable・apple-touch-icon）は `icon.svg` をヘッドレス Chrome で書き出したもの。maskable は中身を 78% に縮めて地を四角く敷いたもの |
+| `tests/run.mjs` | 自動テスト。`node tests/run.mjs` で流す（Node 22 以上と Chrome が要る） |
 
 ## 最初の一覧
 

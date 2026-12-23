@@ -12,7 +12,8 @@
 <meta property="og:title" content="デイリーログ">
 <meta property="og:description" content="ソシャゲのログインやデイリーミッションを、ゲームごとの締め切りに合わせてチェックするアプリ。">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="css/style.css?v=1.28">
+<script>try { const t = (JSON.parse(localStorage.getItem('dailyloginlog-v1') || '{}').settings || {}).theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) { }</script>
+<link rel="stylesheet" href="css/style.css?v=1.29">
 </head>
 <body>
 <header class="top">
@@ -32,7 +33,7 @@
 
 <main id="list"></main>
 
-<footer class="foot"><span id="version">v1.28</span></footer>
+<footer class="foot"><span id="version">v1.29</span></footer>
 
 <dialog id="dlg-game" class="dlg">
   <form method="dialog" id="form-game">
@@ -135,6 +136,14 @@
     <button type="button" class="btn" id="s-test"><span data-icon="bell"></span>試しに出す</button>
   </section>
   <section class="set-sec">
+    <h3>画面の明るさ</h3>
+    <div class="theme-picks" id="s-theme">
+      <button type="button" class="btn small" data-theme="auto">端末に合わせる</button>
+      <button type="button" class="btn small" data-theme="light">ライト</button>
+      <button type="button" class="btn small" data-theme="dark">ダーク</button>
+    </div>
+  </section>
+  <section class="set-sec">
     <h3>スマホと PC の同期</h3>
     <p class="hint">チェックとゲームの一覧を Notion に保存して、ほかの端末とそろえます。</p>
     <div id="sy-key-row">
@@ -187,8 +196,8 @@
 
 <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
 
-<script src="version-history.js?v=1.28"></script>
-<script src="js/qrcode.js?v=1.28"></script>
-<script src="js/app.js?v=1.28"></script>
+<script src="version-history.js?v=1.29"></script>
+<script src="js/qrcode.js?v=1.29"></script>
+<script src="js/app.js?v=1.29"></script>
 </body>
 </html>

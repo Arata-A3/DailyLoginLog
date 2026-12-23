@@ -244,12 +244,19 @@
   // ---- チェック ----
   // 付け外ししたゲームは、しばらく元の場所に残してから移す（スクロール中の誤タップに気づけるように）
   const STAY_MS = 5000;
-  const stay = new Map(); // キー → { was: 付け外しする前に済みだったか, timer }
+  const stay = new Map(); // キー → { was: 付け外しする前に済みだったか, timer, at: 付け外しした時刻 }
   function hold(key, was) {
     const s0 = stay.get(key);
     if (s0) clearTimeout(s0.timer);
     const timer = setTimeout(() => { stay.delete(key); render(); }, STAY_MS);
-    stay.set(key, { was: s0 ? s0.was : was, timer });
+    stay.set(key, { was: s0 ? s0.was : was, timer, at: Date.now() });
+  }
+  // 移すまでの残りを、行の下端で縮むゲージで出す（描き直しても続きから縮む）
+  function stayBar(key, isNow) {
+    const s = stay.get(key);
+    if (!s || s.was === isNow) return '';
+    const gone = Math.min(STAY_MS, Date.now() - s.at);
+    return `<span class="stay-bar" style="animation-duration:${STAY_MS}ms;animation-delay:-${gone}ms"></span>`;
   }
   // 一覧のどこに出すか（残しているものは付け外しする前の場所）
   const looksDone = (g, now) => (stay.has(g.id) ? stay.get(g.id).was : isChecked(g, now));
@@ -350,7 +357,7 @@
     return `<button type="button" class="row ${cat.cls}${child}${checked ? ' checked' : ''}${soon ? ' soon' : ''}" data-id="${esc(game.id)}" aria-pressed="${checked}"${gcAttr(game)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(name)}</span>${kind}${tag}</span>
-      ${devHtml(game)}${left}${openHtml(game, name)}</button>`;
+      ${devHtml(game)}${left}${openHtml(game, name)}${stayBar(game.id, checked)}</button>`;
   }
 
   // 機種の札。位置がそろうよう、どれかのゲームに機種があれば札の無い行にも同じ幅の場所を取る
@@ -467,7 +474,7 @@
     const rows = list.map(({ g, pp }) => `<button type="button" class="row late ${catOf(cat).cls}${prevDone(g, now) ? ' checked' : ''}" data-id="${esc(g.id)}" data-late="1"${gcAttr(g)}>
       <span class="box">${icon('check')}</span>
       <span class="main"><span class="name">${esc(fullName(g))}</span></span>
-      ${devHtml(g)}<span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span></button>`).join('');
+      ${devHtml(g)}<span class="left"><b>${pp.day.getMonth() + 1}/${pp.day.getDate()}の分</b> ${deadlineLabel(g.deadline)}で締め切り</span>${stayBar(`late:${g.id}`, prevDone(g, now))}</button>`).join('');
     const open = !state.settings.closed.includes('late');
     return `<details class="group late-group ${catOf(cat).cls}" id="grp-late"${open ? ' open' : ''}><summary>${icon('chev').replace('class="ic"', 'class="ic chev"')}<span class="bar"></span>締め切りを過ぎたもの<span class="count">${list.length}</span><span class="late-note">チェックすると前の日の分が済みになります</span></summary><div class="rows">${rows}</div></details>`;
   }
